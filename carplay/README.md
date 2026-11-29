@@ -137,6 +137,8 @@
 >   for about half a second) doesn't blink. Apple Maps sends route guidance; Waze sent none in a
 >   car test (27 Nov 2026)
 > - Which look (dark or light) CarPlay is asked for at each connection goes to the session log
+> - Embedding API 4: `setDarkMode(dark)` lets the embedding app set CarPlay's look; it then wins
+>   over Android's night mode (locked on, on the Tesla A007 dash) until the app restarts
 
 ## Features
 

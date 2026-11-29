@@ -68,8 +68,14 @@ final class SwipeCard {
         this.pinKey = pinKey;
         this.pinKeyMulti = pinKey + "_multi";
         pinnedSingle = valid(app.prefs().getInt(pinKey, -1));
-        // before 30 Nov one pin served both layouts: it carries over to the two-card one
-        pinnedMulti = app.prefs().contains(pinKeyMulti) ? valid(app.prefs().getInt(pinKeyMulti, -1)) : pinnedSingle;
+        // before 30 Nov one pin served both layouts: it carries over to the two-card one, saved at
+        // once so a later one-card choice can't follow it there at the next start
+        if (app.prefs().contains(pinKeyMulti)) {
+            pinnedMulti = valid(app.prefs().getInt(pinKeyMulti, -1));
+        } else {
+            pinnedMulti = pinnedSingle;
+            app.prefs().edit().putInt(pinKeyMulti, pinnedMulti).apply();
+        }
         // a choice from before a restart still counts
         if (pinnedSingle >= 0) chosenAtSingle = 1;
         if (pinnedMulti >= 0) chosenAtMulti = 1;
@@ -82,6 +88,7 @@ final class SwipeCard {
     /** Pinned page as migrated from an older setting (the right card only): both layouts. */
     void restorePin(int page) {
         pinnedSingle = pinnedMulti = valid(page);
+        app.prefs().edit().putInt(pinKeyMulti, pinnedMulti).apply();
         chosenAtSingle = chosenAtMulti = pinnedSingle >= 0 ? 1 : 0;
     }
 
@@ -227,7 +234,7 @@ final class SwipeCard {
 
     /** Only an indicator: a small, quiet pin while a page is kept (the owner, 3 Nov: subtler, smaller). */
     private void drawPin(Canvas c) {
-        if (pinned() < 0) return;
+        if (!chosen()) return;   // a kept Now playing waits unseen while nothing plays
         c.save();
         c.scale(PIN_SCALE, PIN_SCALE, PIN_X, PIN_Y);
         Icons.pin(c, PIN_X, PIN_Y, Style.MUTED, path, pinFill, pinStroke);
@@ -332,7 +339,7 @@ final class SwipeCard {
                 swipeX = x; swipeY = y;
                 touchMulti = multi();
                 // only a kept page has something to drop
-                if ((touchMulti ? pinnedMulti : pinnedSingle) >= 0) host.postDelayed(hold, HOLD_MS);
+                if (chosen()) host.postDelayed(hold, HOLD_MS);
                 return true;
             case MotionEvent.ACTION_MOVE:
                 if (!cardTouch) return false;
