@@ -234,7 +234,9 @@ final class SwipeCard {
 
     /** Only an indicator: a small, quiet pin while a page is kept (the owner, 3 Nov: subtler, smaller). */
     private void drawPin(Canvas c) {
-        if (!chosen()) return;   // a kept Now playing waits unseen while nothing plays
+        // shown whenever this layout keeps a page, even one that waits (Now playing while nothing
+        // plays): the pin and the hold that drops it always go together
+        if (pinned() < 0) return;
         c.save();
         c.scale(PIN_SCALE, PIN_SCALE, PIN_X, PIN_Y);
         Icons.pin(c, PIN_X, PIN_Y, Style.MUTED, path, pinFill, pinStroke);
@@ -339,7 +341,7 @@ final class SwipeCard {
                 swipeX = x; swipeY = y;
                 touchMulti = multi();
                 // only a kept page has something to drop
-                if (chosen()) host.postDelayed(hold, HOLD_MS);
+                if (pinned() >= 0) host.postDelayed(hold, HOLD_MS);
                 return true;
             case MotionEvent.ACTION_MOVE:
                 if (!cardTouch) return false;
