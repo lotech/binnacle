@@ -124,15 +124,19 @@
 >   extension, or with the `video_colour_conversion` preference set to false
 > - Labelled "CarPlay" (was "xcertplay"), so Android's update screen and the app list name it
 >   the way the dash does
-> - Route guidance test (Settings → Vehicle → Navigation, off by default): declares an iAP2
->   RouteGuidanceDisplayComponent on the Wi-Fi tunnel's (or a wired link's) identification, starts route guidance with
->   its ID and logs each RouteGuidanceUpdate (0x5201) and ManeuverUpdate (0x5202) with a basic
->   decode (a line only when it changes). If the iPhone rejects the component, the identification
->   is offered again without it
+> - Route guidance (Settings → Vehicle → Navigation, on by default since car tests on 27-30 Nov 2026):
+>   declares an iAP2 RouteGuidanceDisplayComponent on the Wi-Fi tunnel's (or a wired link's)
+>   identification and starts route guidance with its ID. The session log gets a short
+>   `route state=` line per state change; the full decode of each RouteGuidanceUpdate (0x5201) and
+>   ManeuverUpdate (0x5202), which names the destination and roads, only with "Debug logs" on.
+>   If the iPhone rejects the component, the identification is offered again without it
 > - Route to the dash (embedding API 3): with route guidance on, the route's distance left (and
 >   time left, ETA and destination when the iPhone sends them) goes to the embedding app as
->   message 5 whenever it changes, and "none" when the route or the session ends. Apple Maps
->   sends route guidance; Waze sent none in a car test (27 Nov 2026)
+>   message 5 whenever it changes, and "none" when the route or the session ends. A route that
+>   stops for any reason but arrival stays for 3 s first, so a reroute (Apple Maps sends "no route"
+>   for about half a second) doesn't blink. Apple Maps sends route guidance; Waze sent none in a
+>   car test (27 Nov 2026)
+> - Which look (dark or light) CarPlay is asked for at each connection goes to the session log
 
 ## Features
 

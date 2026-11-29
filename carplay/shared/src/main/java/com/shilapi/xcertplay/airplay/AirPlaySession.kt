@@ -687,7 +687,10 @@ class AirPlaySession(
             )
             eventCipher = ControlCipher(readKey, writeKey)
             synchronized(eventWriteLock) {
-                sendPendingNightModeLocked()
+                val night = pendingNightMode
+                if (sendPendingNightModeLocked() && night != null) {
+                    debugLog("AirPlay dark mode=${if (night) "dark" else "light"} sent as the event channel opened")
+                }
             }
             displayControl.flush()
             runEventRead(socket)

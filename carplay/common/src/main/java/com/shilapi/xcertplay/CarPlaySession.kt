@@ -568,9 +568,14 @@ internal object CarPlaySession {
         airPlayCommandExecutor.execute {
             try {
                 val sent = session.setNightMode(night)
-                Log.i(TAG, "AirPlay dark mode=${if (night) "dark" else "light"} eventChannelReady=$sent")
+                // in the session log too: which look CarPlay was asked for, each session (30 Nov:
+                // CarPlay came up light once and dark the next time, with nothing to show why)
+                val line = "AirPlay dark mode=${if (night) "dark" else "light"} eventChannelReady=$sent"
+                Log.i(TAG, line)
+                appendFileLog(line)
             } catch (error: Throwable) {
                 Log.w(TAG, "Could not send AirPlay dark mode update", error)
+                appendFileLog("Could not send AirPlay dark mode update: ${error.javaClass.simpleName}")
             }
         }
     }

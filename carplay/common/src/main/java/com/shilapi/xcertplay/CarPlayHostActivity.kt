@@ -383,7 +383,7 @@ class CarPlayHostActivity : ComponentActivity() {
     private var advancedAudioChannelMapping by mutableStateOf(false)
     private var audioFocusEnabled by mutableStateOf(true)
     private var headUnitCallState by mutableStateOf(true)
-    private var routeGuidanceEnabled by mutableStateOf(false)
+    private var routeGuidanceEnabled by mutableStateOf(true)
     private var callEchoStrength by mutableIntStateOf(CallEchoSettings.DEFAULT_STRENGTH)
     private var callEchoThreshold by mutableIntStateOf(CallEchoSettings.DEFAULT_THRESHOLD)
     private var audioQuality by mutableStateOf(AudioQualitySettings())

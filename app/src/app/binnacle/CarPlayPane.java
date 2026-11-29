@@ -350,7 +350,7 @@ final class CarPlayPane extends FrameLayout implements SurfaceHolder.Callback {
             case CarPlayLink.STATE_FAILED: title = "CarPlay couldn't connect"; detail = "Tap to try again"; icon = CarPlayBadge.FAILED; break;
             case CarPlayLink.STATE_PAUSED: title = "CarPlay settings are open"; detail = ""; icon = CarPlayBadge.SETTINGS; break;
             case CarPlayLink.STATE_IDLE: title = "CarPlay is off"; detail = "Tap to connect"; icon = CarPlayBadge.OFF; break;
-            default: title = "Connecting to CarPlay"; detail = stage == null ? "" : stage; icon = CarPlayBadge.CONNECTING; break;
+            default: title = "Connecting to CarPlay"; detail = CarPlayStage.detail(stage); icon = CarPlayBadge.CONNECTING; break;
         }
         // read each time: the theme can change while the dash runs
         status.setBackgroundColor(Style.SCREEN);

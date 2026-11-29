@@ -73,6 +73,9 @@ object Iap2RouteGuidance {
         }
     }
 
+    /** A route state as the log shows it, e.g. `1(route-set)`. */
+    fun stateName(state: Long): String = named(state, ROUTE_STATES)
+
     private fun named(value: Long, names: List<String>): String =
         if (value in 0 until names.size) "$value(${names[value.toInt()]})" else value.toString()
 
@@ -191,6 +194,14 @@ class Iap2RouteAccumulator {
         if (state == NO_ROUTE || state == ARRIVED) clear()
         return current()
     }
+
+    /** The last route state the iPhone sent, or null before any (see [Iap2RouteGuidance.stateName]). */
+    val lastState: Long?
+        @Synchronized get() = state
+
+    /** True when the last update said the route ended at its destination (state 2). */
+    val arrived: Boolean
+        @Synchronized get() = state == ARRIVED
 
     @Synchronized
     fun reset() {

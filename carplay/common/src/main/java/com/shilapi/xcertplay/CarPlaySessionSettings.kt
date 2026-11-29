@@ -49,8 +49,8 @@ internal data class CarPlaySessionSettings(
     val audioFocusEnabled: Boolean,
     /** Tell the head unit's CAN app when a CarPlay call starts (HeadUnitCallState). */
     val headUnitCallState: Boolean = true,
-    /** Declare iAP2 route guidance and log what the iPhone sends (issue #180 test, off by default). */
-    val routeGuidanceEnabled: Boolean = false,
+    /** Declare iAP2 route guidance and pass the route to the dash (issue #180, on by default). */
+    val routeGuidanceEnabled: Boolean = true,
     val audioQuality: AudioQualitySettings,
     val mainMediaAudioBufferDurationMs: Int,
     val microphoneGainPercent: Int,

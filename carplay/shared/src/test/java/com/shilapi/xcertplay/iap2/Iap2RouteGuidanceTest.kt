@@ -12,6 +12,7 @@ import com.shilapi.xcertplay.transport.Iap2IdentificationConfig
 import com.shilapi.xcertplay.transport.Iap2WirelessIdentification
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -126,7 +127,14 @@ class Iap2RouteGuidanceTest {
         assertNull(routes.update(Iap2Messages.buildRaw(0x5201) { u8(1, 0) }))
         assertNull(routes.update(Iap2Messages.buildRaw(0x5201) { u8(1, 1) }))   // no distance yet
         assertEquals(Iap2Route(900), routes.update(Iap2Messages.buildRaw(0x5201) { u32(7, 900L) }))
+        assertFalse(routes.arrived)
         assertNull(routes.update(Iap2Messages.buildRaw(0x5201) { u8(1, 2) }))
+        assertTrue(routes.arrived)
+        assertEquals(2L, routes.lastState)
+        assertEquals("2(arrived)", Iap2RouteGuidance.stateName(2))
+        routes.reset()
+        assertFalse(routes.arrived)
+        assertNull(routes.lastState)
     }
 
     @Test
