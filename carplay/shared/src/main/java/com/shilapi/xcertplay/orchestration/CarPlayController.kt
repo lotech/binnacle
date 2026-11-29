@@ -285,8 +285,8 @@ class CarPlayController(
     private val lastRouteGuidanceLines = ConcurrentHashMap<Int, String>()
     /** The route the iPhone is guiding to, for CarPlayRouteFeed. */
     private val route = Iap2RouteAccumulator()
-    /** The last route state logged as a short `route state=` line, so only changes are logged. */
-    @Volatile private var loggedRouteState: Long? = null
+    /** The last route state (and whether it had a route) logged as a short `route state=` line. */
+    @Volatile private var loggedRouteState: Pair<Long, Boolean>? = null
     /** Guards the route hold below; [routeHoldGeneration] cancels a pending clear. */
     private val routeLock = Any()
     private var routeHolding = false
@@ -560,11 +560,15 @@ class CarPlayController(
         }
     }
 
-    /** One short line per route state change, without the destination or road names. */
+    /**
+     * One short line per route state change, without the destination or road names, and once more
+     * when the first distance arrives (Apple Maps sends the state before it).
+     */
     private fun logRouteState(next: Iap2Route?) {
         val state = route.lastState ?: return
-        if (state == loggedRouteState) return
-        loggedRouteState = state
+        val key = state to (next != null)
+        if (key == loggedRouteState) return
+        loggedRouteState = key
         val distance = next?.let { " distance=%.1fkm".format(Locale.US, it.distanceMetres / 1000.0) } ?: ""
         debugLog("route state=${Iap2RouteGuidance.stateName(state)}$distance")
     }
@@ -573,7 +577,8 @@ class CarPlayController(
      * Hands the route to CarPlayRouteFeed. When a shown route ends for any reason but arrival
      * ([hold]), the last route stays for [ROUTE_GAP_HOLD_MS] first: Apple Maps sends "no route"
      * and "loading" for about half a second while it reroutes (car test, 30 Nov), and the dash
-     * would flash its range line. A route that comes back in time cancels the clear.
+     * would flash its range line. A route that comes back in time cancels the clear. Ending the
+     * route in Maps also waits the 3 s: "no route" alone can't tell the two apart.
      */
     private fun publishRoute(next: Iap2Route?, hold: Boolean) {
         synchronized(routeLock) {
@@ -583,7 +588,8 @@ class CarPlayController(
                 val generation = ++routeHoldGeneration
                 mainHandler.postDelayed({
                     synchronized(routeLock) {
-                        if (!routeHolding || routeHoldGeneration != generation) return@postDelayed
+                        // the feed is process-wide: a closed controller's clear mustn't hit another's route
+                        if (closed || !routeHolding || routeHoldGeneration != generation) return@postDelayed
                         routeHolding = false
                         CarPlayRouteFeed.publish(null)
                     }

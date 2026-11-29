@@ -26,11 +26,14 @@ import java.util.Locale;
  * the right: sensors whenever the car isn't driving (below 10 km/h, or speed not known yet: the
  * dash nearly always starts parked, and tyre pressures only arrive once driving), tyres while
  * driving, or Now playing while CarPlay in the centre window plays something; on the left: Now
- * playing while CarPlay plays, efficiency otherwise. A swipe moves one
- * page and holds until the car next drives off. Holding a finger on the card pins the page for
- * good instead, across drives and restarts, until it is held again (the owner, 3 Nov: the
- * switching can be distracting; no button, only a small pin while pinned). A swipe while pinned
- * moves the pin to the new page.
+ * playing while CarPlay plays, efficiency otherwise. That automatic choice is only the starting
+ * point: a swipe moves one page and keeps it, across drives and restarts (the owner, 30 Nov: the
+ * cards should change only when the user changes them). Each layout keeps its own choice: one
+ * card (the right card alone: CarPlay in the centre, or the compact dial on the left) and two
+ * cards (the big dial in the centre: left and right), so going between CarPlay and the dial
+ * brings back that layout's pages. A
+ * small pin shows while a choice is kept; holding a finger on the card drops it, back to the
+ * automatic page (the owner, 3 Nov: no button, only a small pin).
  */
 final class SwipeCard {
 
@@ -41,7 +44,8 @@ final class SwipeCard {
     private final DashApp app;
     private final CarState car;
     private final boolean left;
-    private final String pinKey;
+    /** Saved pages: [pinKey] for the one-card layout, [pinKey]_multi for the two-card one. */
+    private final String pinKey, pinKeyMulti;
     /** The card in the other column (set on both by link()). */
     private SwipeCard other;
     /** Up on screen: the left card only while the big dial is in the centre. */
@@ -62,15 +66,23 @@ final class SwipeCard {
         this.car = app.car;
         this.left = left;
         this.pinKey = pinKey;
-        pinned = app.prefs().getInt(pinKey, -1);
-        if (pinned >= PAGES) pinned = -1;
-        if (pinned >= 0) chosenAt = 1;   // a pin from before a restart still counts as a choice
+        this.pinKeyMulti = pinKey + "_multi";
+        pinnedSingle = valid(app.prefs().getInt(pinKey, -1));
+        // before 30 Nov one pin served both layouts: it carries over to the two-card one
+        pinnedMulti = app.prefs().contains(pinKeyMulti) ? valid(app.prefs().getInt(pinKeyMulti, -1)) : pinnedSingle;
+        // a choice from before a restart still counts
+        if (pinnedSingle >= 0) chosenAtSingle = 1;
+        if (pinnedMulti >= 0) chosenAtMulti = 1;
     }
 
-    /** Pinned page as migrated from an older setting (the right card only). */
+    private static int valid(int page) {
+        return page >= 0 && page < PAGES ? page : -1;
+    }
+
+    /** Pinned page as migrated from an older setting (the right card only): both layouts. */
     void restorePin(int page) {
-        pinned = page >= 0 && page < PAGES ? page : -1;
-        chosenAt = pinned >= 0 ? 1 : 0;
+        pinnedSingle = pinnedMulti = valid(page);
+        chosenAtSingle = chosenAtMulti = pinnedSingle >= 0 ? 1 : 0;
     }
 
     static void link(SwipeCard a, SwipeCard b) {
@@ -92,14 +104,25 @@ final class SwipeCard {
 
     boolean shown() { return shown; }
 
-    /** Pinned page, or -1: automatic (saved under pinKey). */
-    private int pinned;
-    /** Swiped page, or -1 for automatic. */
-    private int manual = -1;
-    /** When this card's page was last chosen by hand (uptime ms), 0 = never: decides a clash. */
-    private long chosenAt;
-    private boolean wasDriving;
+    /** Kept page per layout, or -1: automatic. */
+    private int pinnedSingle, pinnedMulti;
+    /** When this card's page was last chosen by hand per layout (uptime ms), 0 = never: decides a clash. */
+    private long chosenAtSingle, chosenAtMulti;
     private int shownPage;
+
+    /** Both cards are up (the big dial in the centre), rather than this one alone. */
+    private boolean multi() {
+        return shown && other != null && other.shown;
+    }
+
+    /** This layout's kept page, or -1. */
+    private int pinned() {
+        return multi() ? pinnedMulti : pinnedSingle;
+    }
+
+    private long chosenAt() {
+        return multi() ? chosenAtMulti : chosenAtSingle;
+    }
 
     /** What CarPlay is playing; the Now playing page is there only while this isn't null. */
     private NowPlaying nowPlaying;
@@ -126,8 +149,8 @@ final class SwipeCard {
     /** The page this card would show on its own. */
     private int wanted() {
         int count = pageCount();   // a pin or swipe to Now playing waits while nothing plays
+        int pinned = pinned();
         if (pinned >= 0 && pinned < count) return pinned;
-        if (manual >= 0 && manual < count) return manual;
         if (left) return count > PAGE_MEDIA ? PAGE_MEDIA : PAGE_EFFICIENCY;
         // CarPlay in the centre hides the left card, Now playing's home: the right card shows it
         // meanwhile (in-car, 16 Nov: it was nowhere on the dash), and goes back when CarPlay does
@@ -137,14 +160,16 @@ final class SwipeCard {
 
     private boolean chosen() {
         int count = pageCount();
-        return (pinned >= 0 && pinned < count) || (manual >= 0 && manual < count);
+        int pinned = pinned();
+        return pinned >= 0 && pinned < count;
     }
 
     /** True if this card keeps the page when both want the same one. */
     private boolean wins() {
         boolean mine = chosen(), theirs = other.chosen();
         if (mine != theirs) return mine;
-        if (chosenAt != other.chosenAt) return chosenAt > other.chosenAt;
+        long mineAt = chosenAt(), theirsAt = other.chosenAt();
+        if (mineAt != theirsAt) return mineAt > theirsAt;
         return left;   // two automatic choices can't clash today; the left card keeps it if they ever do
     }
 
@@ -162,15 +187,7 @@ final class SwipeCard {
         return other.page();
     }
 
-    /** Driving off ends a manual choice (a swipe while driving holds). Also called while hidden. */
-    void track() {
-        boolean driving = car.speedKmh() >= 10;
-        if (driving && !wasDriving) manual = -1;
-        wasDriving = driving;
-    }
-
     private int cardPage() {
-        track();
         shownPage = page();
         return shownPage;
     }
@@ -185,14 +202,22 @@ final class SwipeCard {
         return from;
     }
 
-    private void setPinned(int page) {
-        pinned = page;
-        app.prefs().edit().putInt(pinKey, page).apply();
+    /** Keeps [page] (-1: automatic again) for one layout: the one on screen when the touch began. */
+    private void setPinned(int page, boolean forMulti) {
+        long now = SystemClock.uptimeMillis();
+        if (forMulti) {
+            pinnedMulti = page;
+            chosenAtMulti = now;
+            app.prefs().edit().putInt(pinKeyMulti, page).apply();
+        } else {
+            pinnedSingle = page;
+            chosenAtSingle = now;
+            app.prefs().edit().putInt(pinKey, page).apply();
+        }
         changed();
     }
 
     private void changed() {
-        chosenAt = SystemClock.uptimeMillis();
         host.invalidate();
         if (other != null) other.host.invalidate();
     }
@@ -200,9 +225,9 @@ final class SwipeCard {
     private final Paint pinFill = Style.fill(Style.MUTED), pinStroke = Style.stroke(Style.MUTED, 2f);
     private static final float PIN_X = X1 - 18, PIN_Y = CARD_TOP + 20, PIN_SCALE = 0.65f;
 
-    /** Only an indicator: a small, quiet pin while the page is pinned (the owner, 3 Nov: subtler, smaller). */
+    /** Only an indicator: a small, quiet pin while a page is kept (the owner, 3 Nov: subtler, smaller). */
     private void drawPin(Canvas c) {
-        if (pinned < 0) return;
+        if (pinned() < 0) return;
         c.save();
         c.scale(PIN_SCALE, PIN_SCALE, PIN_X, PIN_Y);
         Icons.pin(c, PIN_X, PIN_Y, Style.MUTED, path, pinFill, pinStroke);
@@ -274,23 +299,24 @@ final class SwipeCard {
         }
     }
 
-    // ---- touch: swipe for the next page, hold to pin ----
+    // ---- touch: swipe for the next page (kept), hold to go back to automatic ----
 
     private static final long HOLD_MS = 600;
     private static final float SWIPE_MIN = 40;
     private float swipeX = Float.NaN, swipeY;
     /** The current touch started on the card. */
     private boolean cardTouch;
+    /** The layout on screen when the touch began: its choice is the one a swipe or hold changes. */
+    private boolean touchMulti;
 
-    /** Long press on the card: pin or unpin. Cancelled by a swipe or lifting early. */
+    /** Long press on the card: drop this layout's kept page, back to automatic. Cancelled by a swipe or lifting early. */
     private final Runnable hold = new Runnable() {
         @Override public void run() {
             if (Float.isNaN(swipeX)) return;
             swipeX = Float.NaN;                           // this touch is used up: no swipe on release
             host.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
             host.playSoundEffect(android.view.SoundEffectConstants.CLICK);
-            manual = -1;
-            setPinned(pinned >= 0 ? -1 : shownPage);
+            setPinned(-1, touchMulti);
         }
     };
 
@@ -304,7 +330,9 @@ final class SwipeCard {
                 cardTouch = shown && !(y < CARD_TOP || y > CARD_BOTTOM || x < X0 || x > X1);
                 if (!cardTouch) { swipeX = Float.NaN; return false; }
                 swipeX = x; swipeY = y;
-                host.postDelayed(hold, HOLD_MS);
+                touchMulti = multi();
+                // only a kept page has something to drop
+                if ((touchMulti ? pinnedMulti : pinnedSingle) >= 0) host.postDelayed(hold, HOLD_MS);
                 return true;
             case MotionEvent.ACTION_MOVE:
                 if (!cardTouch) return false;
@@ -315,10 +343,10 @@ final class SwipeCard {
                 if (!cardTouch) return false;
                 cardTouch = false;
                 if (Float.isNaN(swipeX)) return true;
+                if (touchMulti != multi()) { swipeX = Float.NaN; return true; }   // the layout changed under the finger
                 if (Math.abs(x - swipeX) > SWIPE_MIN && Math.abs(x - swipeX) > Math.abs(y - swipeY)) {
                     int next = step(shownPage, x < swipeX ? 1 : -1, otherPage());   // the pages loop round
-                    if (pinned >= 0) setPinned(next);               // the pin moves with the page
-                    else { manual = next; changed(); }              // held until driving off
+                    setPinned(next, touchMulti);                    // kept for this layout
                 }
                 swipeX = Float.NaN;
                 return true;
