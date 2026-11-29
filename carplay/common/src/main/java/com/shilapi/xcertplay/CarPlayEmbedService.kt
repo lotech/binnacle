@@ -130,6 +130,10 @@ class CarPlayEmbedService : Service() {
             }
         }
 
+        override fun setDarkMode(dark: Boolean) {
+            onMain { session.setHostNightMode(dark) }
+        }
+
         override fun detachSurface() {
             onMainAndWait { releaseSurface("Embedded surface detached") }
         }
@@ -402,6 +406,8 @@ class CarPlayEmbedService : Service() {
 
     private fun dropClient(reason: String) {
         releaseSurface(reason)
+        // the client's look goes with it: xcertplay's own screen follows Android's night mode again
+        session.clearHostNightMode()
         listenerDeath?.let { death -> runCatching { listener?.binder?.unlinkToDeath(death, 0) } }
         listenerDeath = null
         listener = null
@@ -444,7 +450,7 @@ class CarPlayEmbedService : Service() {
 
     companion object {
         private const val TAG = "xcertplay-embed"
-        const val API_VERSION = 3
+        const val API_VERSION = 4
         const val MSG_STATE = 1
         const val MSG_HOST_UI = 2
         const val MSG_LAYOUT = 3

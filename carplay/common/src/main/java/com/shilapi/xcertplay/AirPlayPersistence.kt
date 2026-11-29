@@ -225,10 +225,10 @@ object AirPlayPersistence {
             .apply()
     }
 
-    /** Off by default: a route guidance declaration the iPhone dislikes could stop CarPlay (issue #180). */
+    /** On by default (car-tested 27-30 Nov, issue #180); an iPhone that rejects the declaration gets a retry without it. */
     fun loadRouteGuidanceEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_ROUTE_GUIDANCE_ENABLED, false)
+            .getBoolean(KEY_ROUTE_GUIDANCE_ENABLED, true)
 
     fun saveRouteGuidanceEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()

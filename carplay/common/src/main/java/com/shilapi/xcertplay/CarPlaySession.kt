@@ -556,7 +556,32 @@ internal object CarPlaySession {
         return handled
     }
 
+    /** The embedding app's look (dark = true), or null: follow Android's night mode. */
+    private var hostNightMode: Boolean? = null
+
+    /** Android's night mode, from CarPlayHostActivity; an embedding app's own look wins over it. */
     fun setNightMode(night: Boolean) {
+        if (hostNightMode != null) return
+        applyNightMode(night)
+    }
+
+    /**
+     * The embedding app's look (Binnacle's light or dark theme, which follows the car's lights).
+     * On this head unit Android's night mode is locked on, so without this CarPlay was always
+     * asked for dark, whatever the dash showed (30 Nov).
+     */
+    fun setHostNightMode(night: Boolean) {
+        if (hostNightMode != night) appendLog("Dark mode from the embedding app: ${if (night) "dark" else "light"}")
+        hostNightMode = night
+        applyNightMode(night)
+    }
+
+    /** The embedding app has gone: the next night mode from Android applies again. */
+    fun clearHostNightMode() {
+        hostNightMode = null
+    }
+
+    private fun applyNightMode(night: Boolean) {
         if (night == nightMode) return
         nightMode = night
         syncNightMode()
@@ -568,9 +593,14 @@ internal object CarPlaySession {
         airPlayCommandExecutor.execute {
             try {
                 val sent = session.setNightMode(night)
-                Log.i(TAG, "AirPlay dark mode=${if (night) "dark" else "light"} eventChannelReady=$sent")
+                // in the session log too: which look CarPlay was asked for, each session (30 Nov:
+                // CarPlay came up light once and dark the next time, with nothing to show why)
+                val line = "AirPlay dark mode=${if (night) "dark" else "light"} eventChannelReady=$sent"
+                Log.i(TAG, line)
+                appendFileLog(line)
             } catch (error: Throwable) {
                 Log.w(TAG, "Could not send AirPlay dark mode update", error)
+                appendFileLog("Could not send AirPlay dark mode update: ${error.javaClass.simpleName}")
             }
         }
     }

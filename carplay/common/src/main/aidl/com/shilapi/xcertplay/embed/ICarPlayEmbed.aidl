@@ -12,9 +12,9 @@ import android.view.Surface;
  * The session keeps running when the client unbinds; it ends only when xcertplay is closed or
  * the client calls disconnect().
  *
- * API version 3 (3 added the route message, what 5; no new methods). Clients may call it with plain Binder transactions, so the order below is fixed:
+ * API version 4 (3 added the route message, what 5; 4 added setDarkMode). Clients may call it with plain Binder transactions, so the order below is fixed:
  * transaction codes are FIRST_CALL_TRANSACTION (1) + the method's position (getApiVersion = 1 ...
- * declareSizes = 10). New methods go at the end only.
+ * setDarkMode = 11). New methods go at the end only.
  */
 interface ICarPlayEmbed {
     /** 1 */
@@ -74,4 +74,10 @@ interface ICarPlayEmbed {
      * that already has them, or none running, is not touched.
      */
     void declareSizes(in int[] widthHeightPairs);
+
+    /**
+     * 11 (API 4). The client's own look: CarPlay is asked for dark ([dark] true) or light, now and
+     * at every connection, instead of following Android's night mode, until xcertplay restarts.
+     */
+    oneway void setDarkMode(boolean dark);
 }

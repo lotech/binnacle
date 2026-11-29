@@ -21,6 +21,10 @@ object CarPlayRouteFeed {
         next?.invoke(current)
     }
 
+    /** True while a route is being shown. */
+    val hasRoute: Boolean
+        @Synchronized get() = current != null
+
     /** Called on the iAP2 thread, and with null when a session ends. */
     @Synchronized
     fun publish(route: Iap2Route?) {

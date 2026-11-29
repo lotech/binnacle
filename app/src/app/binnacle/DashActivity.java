@@ -253,7 +253,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         @Override public void onCarPlayState(int state, String stage) {
             carplay.showState(state, stage);
             // the same stage on the centre while CarPlay connects behind it (auto-connect)
-            centre.setCarPlayStage(state == CarPlayLink.STATE_CONNECTING ? (stage == null ? "" : stage) : null);
+            centre.setCarPlayStage(state == CarPlayLink.STATE_CONNECTING ? CarPlayStage.detail(stage) : null);
             watchCarPlayLost(state);
             carplayAuto.onCarPlayState(state);
             WifiScans.forCarPlay(app.prefs(), CarPlayLink.running(state));
