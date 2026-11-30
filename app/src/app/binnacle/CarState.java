@@ -20,6 +20,8 @@ public final class CarState {
     static final int TPMS_PLACEHOLDER_MIN = 60000;
     /** Parking-sensor value meaning "nothing detected". */
     static final int SENSOR_NONE = 255;
+    /** carspeed the CAN box sends when it has no speed (issue #187: while charging, and briefly at wake-up). */
+    static final int SPEED_NONE = 255;
 
     // code 10: speed / energy
     public int speed;                     // km/h (or mph, see speedUnit)
@@ -34,6 +36,17 @@ public final class CarState {
     /** Speed in km/h whatever unit the car reports, for thresholds; -1 while unknown. */
     public float speedKmh() {
         return speed < 0 ? -1 : speedInMph() ? speed * 1.609344f : speed;
+    }
+
+    /**
+     * The speed to keep for a new carspeed. The box sends 255 when it has no speed (issue #187: in
+     * Park while charging, and for a moment when the car wakes); that is never a real reading. In
+     * Park, or after a standstill, the speed stays what it was (0, as the car shows); otherwise it
+     * becomes unknown (-1, shown as "--") rather than a stale number.
+     */
+    static int speedFrom(int raw, int previous, int gear) {
+        if (raw < SPEED_NONE) return raw;
+        return gear == GEAR_P || previous == 0 ? previous : -1;
     }
     public int speedLimit;
     public boolean speedLimitOn;
@@ -144,7 +157,7 @@ public final class CarState {
                 screenLevel = num(b, "curtLevel", screenLevel);
                 break;
             case 10:
-                speed = num(b, "carspeed", speed);
+                if (b.containsKey("carspeed")) speed = speedFrom(num(b, "carspeed", speed), speed, gear);
                 speedUnit = str(b, "speedunit", speedUnit);
                 speedLimit = num(b, "speedlimit", speedLimit);
                 speedLimitOn = bool(b, "speedlimitsw", speedLimitOn);
