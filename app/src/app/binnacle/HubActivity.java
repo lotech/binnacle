@@ -284,7 +284,7 @@ public class HubActivity extends Activity {
                     choiceCard("CarPlay auto-connect", "Connect your iPhone when the car wakes",
                             CarPlayAuto.KEY, CarPlayAuto.DEFAULT,
                             new String[]{CarPlayAuto.OFF, CarPlayAuto.BACKGROUND, CarPlayAuto.SHOW},
-                            new String[]{"Off", "Background", "Show"}),
+                            new String[]{"Off", "Hidden", "Show"}),
                     btAutoConnectCard(),
                     switchCard("Pause Wi-Fi scans during CarPlay", "Stops music and call stutter away from home", WifiScans.KEY, WifiScans.DEFAULT),
                     actionCard("End CarPlay", null,
