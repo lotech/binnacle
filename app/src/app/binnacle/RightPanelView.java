@@ -43,10 +43,10 @@ public class RightPanelView extends View {
     private final Paint tileEdge = Style.stroke(Style.LINE, 1.5f);
     private final Paint noteFill = Style.fill(Style.PANEL);
     private final Paint lbl = Style.label(Style.T_LABEL);
-    private final Paint big = Style.text(Style.DISPLAY, Style.T_BATTERY, Style.FG, Paint.Align.RIGHT);
+    private final Paint big = Style.text(Style.DISPLAY, Style.T_BATTERY, Style.FG, Paint.Align.LEFT);
     private final Paint mid = Style.text(Style.DISPLAY, Style.T_TEMP, Style.FG, Paint.Align.LEFT);
     private final Paint small = Style.text(Style.BODY, Style.T_SMALL, Style.MUTED, Paint.Align.LEFT);
-    private final Paint pctP = Style.text(Style.DISPLAY, Style.T_PCT, Style.FG, Paint.Align.RIGHT);
+    private final Paint pctP = Style.text(Style.DISPLAY, Style.T_PCT, Style.FG, Paint.Align.LEFT);
     private final Paint cellsEdge = Style.stroke(Style.LINE, 2);
     private final Paint fill = Style.fill(Style.GOOD);
     private final Paint dockBg = Style.fill(Style.PANEL2);
@@ -132,17 +132,19 @@ public class RightPanelView extends View {
         if (estimated) soc = lastSoc();
         else if (!app.isDemo()) rememberSoc(soc);
         boolean charging = car.charging;
-        Style.size(lbl, Style.T_LABEL);
-        lbl.setColor(charging ? Style.ACCENT : Style.MUTED);
-        c.drawText(charging ? "CHARGING" : "BATTERY", X0 + 15, 146, lbl);
-        lbl.setColor(Style.MUTED);
+        // the big % on the left, no label, like the car's own screen (the owner, 30 Nov); charging
+        // shows in its colour and the bar's sweep
         String pct = soc < 0 ? "--" : String.valueOf(soc);
+        int pctColour = charging ? Style.ACCENT : Style.FG;
+        big.setColor(pctColour);
+        pctP.setColor(pctColour);
         Style.size(pctP, Style.T_PCT);
         float pw = soc < 0 ? 0 : pctP.measureText("%");
-        if (soc >= 0) c.drawText("%", X1 - 15, 160, pctP);
         Style.size(big, Style.T_BATTERY);
-        Style.fit(big, pct, X1 - 15 - pw - (X0 + 15 + lbl.measureText("BATTERY") + 10));
-        c.drawText(pct, X1 - 15 - pw, 160, big);
+        Style.fit(big, pct, X1 - X0 - 30 - pw);
+        float nx = X0 + 15;
+        c.drawText(pct, nx, 160, big);
+        if (soc >= 0) c.drawText("%", nx + big.measureText(pct) + 3, 160, pctP);
 
         String line = null;
         int carRange = soc >= 0 && !estimated ? carRange(moves) : -1;   // as before: not while estimated
