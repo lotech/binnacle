@@ -144,32 +144,24 @@ public class RightPanelView extends View {
         Style.fit(big, pct, X1 - 15 - pw - (X0 + 15 + lbl.measureText("BATTERY") + 10));
         c.drawText(pct, X1 - 15 - pw, 160, big);
 
-        r.set(X0 + 15, 174, X1 - 15, 202);
-        cellsEdge.setColor(Style.light ? 0xffa9b3bf : Style.LINE);   // without the tile, light needs a firmer edge
-        c.drawRoundRect(r, 6, 6, cellsEdge);
-        if (soc > 0) {
-            float inner = r.width() - 8;
-            fill.setColor(charging ? Style.ACCENT : soc <= 10 ? Style.BAD : soc <= 20 ? Style.WARN : Style.GOOD);
-            r.set(r.left + 4, r.top + 4, r.left + 4 + inner * Math.min(100, soc) / 100f, r.bottom - 4);
-            c.drawRoundRect(r, 3, 3, fill);
-            if (charging) drawChargeSweep(c, r);
-        }
         String line = null;
         int carRange = soc >= 0 && !estimated ? carRange(moves) : -1;   // as before: not while estimated
         boolean low = false;
+        int arrival = -1;
         if (estimated && soc >= 0) {
             line = "Estimated";                           // quiet (the owner): no colour, no time; before the route, so a saved % stays marked
         } else if (route != null) {
             // a CarPlay route (issue #180): the distance left and, on short trips with a live %,
-            // the % at arrival from the same km-per-% as the range below
+            // the % at arrival from the same km-per-% as the range below, also marked on the bar
+            // (the owner, 30 Nov: "Destination · 4.2 km · 49%")
             double km = route.distanceM / 1000.0;
-            line = Route.distanceText(Units.distance(app, km)) + " " + Units.distLabel(app) + " to go";
+            line = "Destination · " + Route.distanceText(Units.distance(app, km)) + " " + Units.distLabel(app);
             double kmPerPercent = carRange >= 0 && soc > 0
                     ? (Units.carMiles(car) ? carRange * Units.KM_PER_MILE : carRange) / (double) soc
                     : fullRangeKm() / 100.0;
-            int arrival = charging ? -1 : Route.arrivalPercent(soc, km, kmPerPercent);
+            arrival = charging ? -1 : Route.arrivalPercent(soc, km, kmPerPercent);
             if (arrival >= 0) {
-                line = Route.distanceText(Units.distance(app, km)) + " " + Units.distLabel(app) + " · arrive ≈ " + arrival + "% est.";
+                line += " · " + arrival + "%";
                 low = arrival <= 10;
             }
         } else if (carRange >= 0) {
@@ -179,6 +171,17 @@ public class RightPanelView extends View {
             int full = fullRangeKm();
             if (full > 0) line = "≈ " + Math.round(Units.distance(app, full * soc / 100.0)) + " " + Units.distLabel(app) + " est.";
         }
+        r.set(X0 + 15, 174, X1 - 15, 202);
+        cellsEdge.setColor(Style.light ? 0xffa9b3bf : Style.LINE);   // without the tile, light needs a firmer edge
+        c.drawRoundRect(r, 6, 6, cellsEdge);
+        if (soc > 0) {
+            float inner = r.width() - 8, left = r.left + 4;
+            fill.setColor(charging ? Style.ACCENT : soc <= 10 ? Style.BAD : soc <= 20 ? Style.WARN : Style.GOOD);
+            r.set(left, r.top + 4, left + inner * Math.min(100, soc) / 100f, r.bottom - 4);
+            c.drawRoundRect(r, 3, 3, fill);
+            if (charging) drawChargeSweep(c, r);
+            if (arrival >= 0 && arrival < soc) drawArrival(c, r, left + inner * arrival / 100f);
+        }
         if (line != null) {
             Style.size(small, Style.T_SMALL);
             Style.fit(small, line, X1 - X0 - 30);
@@ -187,6 +190,22 @@ public class RightPanelView extends View {
             small.setColor(Style.MUTED);
         }
     }
+
+    /**
+     * The route's arrival % on the bar: the part the trip will use is dimmed, with a tick where the
+     * battery should be on arrival.
+     */
+    private void drawArrival(Canvas c, RectF bar, float x) {
+        c.save();
+        c.clipRect(x, bar.top, bar.right, bar.bottom);
+        arrivalShade.setColor(Style.light ? 0x8cffffff : 0x8c000000);
+        c.drawRoundRect(bar, 3, 3, arrivalShade);
+        c.restore();
+        arrivalTick.setColor(Style.FG);
+        c.drawRect(x - 1.5f, bar.top - 4, x + 1.5f, bar.bottom + 4, arrivalTick);
+    }
+
+    private final Paint arrivalShade = new Paint(Paint.ANTI_ALIAS_FLAG), arrivalTick = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     /**
      * Charging: a soft band of light sweeps along the filled part of the bar, start to tip, every

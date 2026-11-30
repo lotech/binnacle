@@ -372,9 +372,10 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
      * Screen-brightness levels (0-100) for Auto: dark at or below, light at or above. Recorded on
      * the owner's car (29 Oct logs): 15 at night; 76-100 by day; 28-48 by day in a dim garage,
      * with the Tesla still in light mode. A dim carpark crossed the old dark level of 30 on 30 Nov
-     * and turned the dash dark; 20 sits between the dim-daylight floor (28) and night (15).
+     * and turned the dash dark. Dark at 20 sits between night (15) and the dim-daylight floor
+     * (28); light at 28 brings a dash that went dark (a tunnel) back to light in such a garage.
      */
-    private static final int AUTO_DARK = 20, AUTO_LIGHT = 35;
+    private static final int AUTO_DARK = 20, AUTO_LIGHT = 28;
     private final Runnable themeSwitch = new Runnable() { @Override public void run() { updateTheme(true); } };
     private boolean themeWantLight, themePending;
 
@@ -388,13 +389,18 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
         String mode = prefs.getString("theme", "auto");
         // Auto follows the brightness the car sets for the screen (code 18), which tracks the Tesla's
         // own display: headlights flipped at dusk and go off when parked at night (in-car, 29 Oct).
-        // Hysteresis: dark at or below AUTO_DARK, light at or above AUTO_LIGHT, keep it in between.
-        // Until the level is known, keep the current theme.
+        // Hysteresis: dark at or below AUTO_DARK, light at or above AUTO_LIGHT, keep it in between;
+        // a switch under way carries on through readings in between (the level ramps and jitters
+        // near a threshold, and each such reading used to restart the wait). Until the level is
+        // known, keep the current theme.
         boolean want;
         if ("auto".equals(mode)) {
             int lvl = car.screenLevel;
-            if (lvl < 0 || (lvl > AUTO_DARK && lvl < AUTO_LIGHT)) { themePending = false; main.removeCallbacks(themeSwitch); return; }
-            want = lvl >= AUTO_LIGHT;
+            if (lvl < 0) { themePending = false; main.removeCallbacks(themeSwitch); return; }
+            if (lvl <= AUTO_DARK) want = false;
+            else if (lvl >= AUTO_LIGHT) want = true;
+            else if (themePending) want = themeWantLight;
+            else return;
         } else {
             want = "light".equals(mode);
         }
