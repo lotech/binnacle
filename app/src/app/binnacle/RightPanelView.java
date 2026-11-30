@@ -24,7 +24,7 @@ public class RightPanelView extends View {
         void onDock(int index);
         /** The small network icon was tapped. */
         void onNetIcon();
-        /** A dock button held (~0.6 s): CarPlay's hides CarPlay and keeps it running. */
+        /** A dock button held (~0.6 s): CarPlay's makes CarPlay full screen. */
         void onDockHold(int index);
     }
 
