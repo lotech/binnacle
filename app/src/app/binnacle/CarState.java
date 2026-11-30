@@ -40,13 +40,18 @@ public final class CarState {
 
     /**
      * The speed to keep for a new carspeed. The box sends 255 when it has no speed (issue #187: in
-     * Park while charging, and for a moment when the car wakes); that is never a real reading. In
-     * Park, or after a standstill, the speed stays what it was (0, as the car shows); otherwise it
-     * becomes unknown (-1, shown as "--") rather than a stale number.
+     * Park while charging, and for under 200 ms when the car wakes); it only sends changes, so a 255
+     * can stand for hours. In Park that is 0, as the car shows. In any other gear the last real
+     * speed stays until the next reading, so the feed watchdog and the camera's speed checks keep
+     * working (a "--" would read as standing still to them). Only exactly 255: the field may be a
+     * byte, so a real 255 km/h would look the same and can't be told apart.
      */
+    /** The last carspeed was 255 (see {@link #speedFrom}). */
+    boolean noSpeed;
+
     static int speedFrom(int raw, int previous, int gear) {
-        if (raw < SPEED_NONE) return raw;
-        return gear == GEAR_P || previous == 0 ? previous : -1;
+        if (raw != SPEED_NONE) return raw;
+        return gear == GEAR_P ? 0 : previous;
     }
     public int speedLimit;
     public boolean speedLimitOn;
@@ -107,7 +112,7 @@ public final class CarState {
 
     /** Back to "nothing received yet" (every value shows "--"), e.g. when switching demo/live feed. */
     public void reset() {
-        speed = -1; speedUnit = "km/h"; speedLimit = 0; speedLimitOn = false; power = 0; regen = false;
+        speed = -1; noSpeed = false; speedUnit = "km/h"; speedLimit = 0; speedLimitOn = false; power = 0; regen = false;
         soc = -1; gear = GEAR_UNKNOWN; odometer = -1; distUnit = "km"; outsideTemp = Float.NaN; jhmail = -1;
         turnLeft = turnRight = lowBeam = highBeam = position = autopilot = charging = false;
         lowBeamKnown = false;
@@ -157,7 +162,11 @@ public final class CarState {
                 screenLevel = num(b, "curtLevel", screenLevel);
                 break;
             case 10:
-                if (b.containsKey("carspeed")) speed = speedFrom(num(b, "carspeed", speed), speed, gear);
+                if (b.containsKey("carspeed")) {
+                    int raw = num(b, "carspeed", speed);
+                    noSpeed = raw == SPEED_NONE;
+                    speed = speedFrom(raw, speed, gear);
+                }
                 speedUnit = str(b, "speedunit", speedUnit);
                 speedLimit = num(b, "speedlimit", speedLimit);
                 speedLimitOn = bool(b, "speedlimitsw", speedLimitOn);
@@ -173,6 +182,7 @@ public final class CarState {
             case 11:
                 soc = num(b, "batterylevel", soc);
                 gear = num(b, "gear", gear);
+                if (noSpeed && gear == GEAR_P) speed = 0;   // a 255 that came before the gear (#187)
                 odometer = num(b, "totalmail", (int) odometer);
                 distUnit = str(b, "distunit", distUnit);
                 outsideTemp = flt(b, "enginetemp", outsideTemp);
