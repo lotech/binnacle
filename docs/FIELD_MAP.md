@@ -14,7 +14,7 @@ The stock launcher registers codes `{1, 9, 10, 11, 12, 13, 14, 15, 16, 21}`; the
 | 16 | front camera | `frontcamstate` — goes true when shifting to **Drive** (forward-camera trigger). |
 | 2 | cameras | `is360Start`, `isRevStart` (360 / reverse camera flags) |
 | 6 | camera | `isRightCamStart` |
-| 18 | (unused) | `curtLevel`, `curtRange` — both stayed pegged at 100 the whole drive; **not** a usable range. |
+| 18 | screen brightness | `curtLevel`: the Tesla display's brightness, 0-100 (owner's car, 29 Oct logs: 76-100 by day, 28-48 by day in a dim garage with the Tesla still in light mode, 15 at night); the dash's Auto theme follows it (dark at ≤ 20, light at ≥ 28). `curtRange` stayed at 100: **not** a usable range. |
 | 3 | front sensors | `fl`, `fml`, `fmr`, `fr` (front parking-sensor proximity, per corner) |
 | 4 | rear sensors | `rl`, `rml`, `rmr`, `rr` (rear parking-sensor proximity, per corner) |
 

@@ -61,7 +61,7 @@ public final class CarState {
     public boolean lowBeamKnown;
     /**
      * Code 18 curtLevel 0-100: the screen brightness the car sets for the unit (it follows the
-     * Tesla's own display brightness: 44-100 by day, 15 at night on 29 Oct). -1 until known.
+     * Tesla's own display brightness, 29 Oct logs: 76-100 by day, 28-48 in a dim garage by day, 15 at night). -1 until known.
      */
     public int screenLevel = -1;
     /** Fog lights, auto high beam, Auto Hold and the seatbelt warning (stock icons: front_light, back_light, auto_light, hold, safe_line). */

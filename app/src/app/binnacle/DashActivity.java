@@ -341,7 +341,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
      * With CarPlay in the centre, the wheel is either CarPlay's (scroll, OK and media keys go to
      * the phone) or the dock's (scroll and OK pick a dash button). Left tilt (BACK) moves it
      * between them; full screen has no dock, so there BACK drops back to the centre window. OK on
-     * the dock's CarPlay button (as a tap) makes the centre window full screen.
+     * the dock's CarPlay button (as a tap) hides CarPlay, which keeps running.
      */
     private boolean wheelOnDock;
 
@@ -582,13 +582,12 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
      * With xcertplay the dash stays on home Wi-Fi, so there is nothing to offer unless ZLink's
      * hotspot is somehow up (the owner, 1 Nov: no ZLink steps from this icon).
      */
-    /** Holding the CarPlay button hides CarPlay; it keeps running (music, calls) behind the dash. */
+    /** Holding the CarPlay button: CarPlay full screen (held again there: back to the window). */
     @Override public void onDockHold(int index) {
-        if (index != RightPanelView.DOCK_PHONE) { onDock(index); return; }   // others: as a tap
-        if (carplayMode != CARPLAY_OFF) {
-            showCarPlay(CARPLAY_OFF);
-            Toast.makeText(this, "CarPlay hidden, still running", Toast.LENGTH_SHORT).show();
-        } else onDock(index);
+        if (index != RightPanelView.DOCK_PHONE || !carplayLink.connected()) { onDock(index); return; }   // as a tap
+        wheelOnDock = false;
+        setFocus(-1);
+        showCarPlay(carplayMode == CARPLAY_FULL ? CARPLAY_CENTRE : CARPLAY_FULL);
     }
 
     /** The Wi-Fi icon's messages show beside it on the dash (owner, 8 Nov: a tap gave no sign it did anything). */
@@ -726,9 +725,11 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         setFocus(-1);
         switch (index) {
             case RightPanelView.DOCK_PHONE:
-                // CarPlay in the centre window, then full screen; xcertplay's own screen (or ZLink)
-                // when the dash can't draw it
-                if (carplayLink.connected()) showCarPlay(carplayMode == CARPLAY_CENTRE ? CARPLAY_FULL : CARPLAY_CENTRE);
+                // a tap shows CarPlay in the centre window and hides it again (it keeps running:
+                // music, calls); from full screen, back to the window. Holding it goes full screen
+                // (the owner, 30 Nov: hiding was the hidden one). xcertplay's own screen (or ZLink)
+                // when the dash can't draw it.
+                if (carplayLink.connected()) showCarPlay(carplayMode == CARPLAY_OFF || carplayMode == CARPLAY_FULL ? CARPLAY_CENTRE : CARPLAY_OFF);
                 else Launch.phone(this);
                 break;
             case RightPanelView.DOCK_CAMERA:
