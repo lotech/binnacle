@@ -185,7 +185,7 @@ public class HubActivity extends Activity {
             DashApp app = DashApp.get(HubActivity.this);
             if (drive.startedDriving(app.car) && !app.isDemo()) { finish(); return; }
             if (code == DashApp.THEME_CHANGED && lightBuilt != Style.light) recreate();
-            if (code == DashApp.PACKS_CHANGED && tab == CAR_TAB) showTab(CAR_TAB);   // whichever Car images card is showing now
+            if (code == DashApp.PACKS_CHANGED && tab == CAR_TAB) showTab(CAR_TAB);   // whichever car images line is showing now
             // the car reports its colour (code 9) after the card was built: rebuild it for that colour
             if (tab == CAR_TAB && packCardColour != DashApp.get(HubActivity.this).carColour()) showTab(CAR_TAB);
             // a door, boot or frunk opened: back to the dash. The stock CAN app only holds back its
@@ -302,7 +302,6 @@ public class HubActivity extends Activity {
                     choiceCard("Driving side", null, "drive_side", "rhd",
                             new String[]{"lhd", "rhd"}, new String[]{"Left", "Right"}),
                     carColourCard(),
-                    carPicturesCard(),
                     choiceCard("Units", null, "units", "auto",
                             new String[]{"auto", "metric", "imperial"}, new String[]{"Auto", "Metric", "Imperial"}),
                     choiceCard("Tyre pressure", null, "tyre_unit", "psi",
@@ -987,7 +986,7 @@ public class HubActivity extends Activity {
 
     /**
      * Car colour for the images: Auto uses what the car reports (shown in the summary), or pick one
-     * by hand. A colour that isn't built in shows a Download button on the Car images card below.
+     * by hand. A colour that isn't built in shows a Download button under the swatches.
      */
     private View carColourCard() {
         int reported = DashApp.get(this).car.carColour;
@@ -1025,6 +1024,7 @@ public class HubActivity extends Activity {
             row.addView(b, lp);
         }
         card.addView(row);
+        carImages(card);      // the images for that colour, in the same card (owner, 1 Dec)
         return card;
     }
 
@@ -1043,16 +1043,14 @@ public class HubActivity extends Activity {
     /** The car colour the Car images card was built for (-1: not reported yet). */
     private int packCardColour = Integer.MIN_VALUE;
 
-    private View carPicturesCard() {
+    /** The car images line (and Download / Remove when they aren't built in), under the colour swatches. */
+    private void carImages(final LinearLayout card) {
         final DashApp app = DashApp.get(this);
         int c = app.carColour();
         packCardColour = c;
         if (c < 0) {                                   // not reported yet: don't guess a colour to fetch
-            LinearLayout card = card("Car images", "Waiting for the car to report its colour");
-            TextView wait = chip("…");
-            wait.setEnabled(false);
-            card.addView(wait, new LinearLayout.LayoutParams(dp(150), dp(BUTTON_DP)));
-            return card;
+            card.addView(imagesLine("Images: waiting for the car to report its colour", 0));
+            return;
         }
         final String colour = c >= 0 && c < CarPacks.COLOURS.length ? CarPacks.COLOURS[c] : "silver";
         final String hand = app.artSet();   // the tab rebuilds when the model or side changes
@@ -1060,11 +1058,10 @@ public class HubActivity extends Activity {
                 + (hand.endsWith("lhd") ? ", left-hand drive" : ", right-hand drive");
         // built in: nothing to do, so a status line and no button (owner, 1 Dec: a "Built in" button did nothing)
         if (CarPacks.bundled(this, hand, colour) && !CarPacks.downloaded(this, hand, colour)) {
-            LinearLayout card = card("Car images", null);
-            card.addView(infoLine(what, BUILT_IN));
-            return card;
+            card.addView(imagesLine("Images: " + what, BUILT_IN));
+            return;
         }
-        final LinearLayout card = card("Car images", what);
+        card.addView(imagesLine("Images: " + what, 0));
         final TextView b = chip("…");
         final Runnable refresh = new Runnable() {
             @Override public void run() {
@@ -1116,7 +1113,12 @@ public class HubActivity extends Activity {
             }
         });
         card.addView(b, new LinearLayout.LayoutParams(dp(150), dp(BUTTON_DP)));
-        return card;
+    }
+
+    private TextView imagesLine(String s, int mark) {
+        TextView t = infoLine(s, mark);
+        t.setPadding(0, dp(8), 0, dp(4));
+        return t;
     }
 
     private View btAutoConnectCard() {
