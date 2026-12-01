@@ -267,8 +267,8 @@ public class HubActivity extends Activity {
         switch (i) {
             case 0: content.addView(appsGrid()); break;
             // two independent columns (owner, 8 Nov: a short card left a gap beside a tall one)
+            // Home app moved to Advanced, start-up volume under the look, CarPlay together on the right (owner, 1 Dec)
             case 1: content.addView(cards(stack(
-                    homeCard(),
                     choiceCard("Theme", null, "theme", "auto",
                             new String[]{"auto", "light", "dark"}, new String[]{"Auto", "Light", "Dark"}),
                     choiceCard("Text size", null, "text_size", "100",
@@ -277,15 +277,17 @@ public class HubActivity extends Activity {
                             new String[]{"left", "right"}, new String[]{"Left", "Right"}),
                     // the stock CarPlay layout only matters for ZLink: Binnacle's CarPlay draws in the
                     // dash's own window (owner, 8 Nov: the card was out of date with it installed)
-                    UnitSetup.installed(this, UnitSetup.XCERTPLAY) ? null : infoCard("CarPlay layout", carplayLayoutText())), stack(
                     choiceCard("Start-up volume", "Media volume when the dash starts. The car sets the loudness",
                             StartupVolume.KEY, StartupVolume.DEFAULT,
                             new String[]{"100", "75", "50", "off"}, new String[]{"100%", "75%", "50%", "As is"}),
+                    UnitSetup.installed(this, UnitSetup.XCERTPLAY) ? null : infoCard("CarPlay layout", carplayLayoutText())), stack(
                     choiceCard("CarPlay auto-connect", "Connect your iPhone when the car wakes",
                             CarPlayAuto.KEY, CarPlayAuto.DEFAULT,
                             new String[]{CarPlayAuto.OFF, CarPlayAuto.BACKGROUND, CarPlayAuto.SHOW},
                             new String[]{"Off", "Background", "Show"}),
-                    btAutoConnectCard(),
+                    // the stock Bluetooth module's own auto-connect: Binnacle's CarPlay uses Android
+                    // Bluetooth and has its own auto-connect above, so only shown without it (owner, 1 Dec)
+                    UnitSetup.installed(this, UnitSetup.XCERTPLAY) ? null : btAutoConnectCard(),
                     switchCard("Pause Wi-Fi scans during CarPlay", "Stops music and call stutter away from home", WifiScans.KEY, WifiScans.DEFAULT),
                     actionCard("End CarPlay", null,
                             "End CarPlay", LocalShell.Command.END_CARPLAY)))); break;
@@ -321,7 +323,8 @@ public class HubActivity extends Activity {
                             switchCard("Show raw CAN values", "Latest raw fields over the centre view, for in-car checks", "raw_overlay", false),
                             switchCard("Demo data", "Simulated drive instead of the car feed", "demo", false)),
                     // where the screenshots go is in the README (owner, 1 Dec: title only)
-                    stack(updateCard(), switchCard("Screenshot on top left corner tap", null, Screenshot.KEY, false),
+                    // Home app here: set once, not needed a tap from the dash (owner, 1 Dec)
+                    stack(updateCard(), homeCard(), switchCard("Screenshot on top left corner tap", null, Screenshot.KEY, false),
                             loggerCards()))); break;
         }
         final ScrollView sv = pageScroll();
