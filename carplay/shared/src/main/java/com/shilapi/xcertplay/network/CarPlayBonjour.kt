@@ -265,12 +265,15 @@ class CarPlayBonjour(
     }
 
     /**
-     * The interfaces a published service reaches (up, multicast, not loopback, with an address),
-     * for the log: anything besides the CarPlay hotspot's interface is a network the service leaks to.
+     * For the log: the up, multicast, non-loopback interfaces with an IPv4 address, i.e. the networks
+     * a published service is announced on. Anything besides the CarPlay hotspot's is a leak.
      */
     fun reachedInterfaces(): List<String> = runCatching {
         NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
-            .filter { it.isUp && !it.isLoopback && it.supportsMulticast() && it.inetAddresses.hasMoreElements() }
+            .filter { network ->
+                network.isUp && !network.isLoopback && network.supportsMulticast() &&
+                    network.inetAddresses.toList().any { it is Inet4Address }
+            }
             .map { it.name }
     }.getOrDefault(emptyList())
 

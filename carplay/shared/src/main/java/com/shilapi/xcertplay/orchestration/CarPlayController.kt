@@ -267,9 +267,7 @@ class CarPlayController(
     private val viewAreaGeneration = AtomicInteger(0)
     @Volatile private var hotspot: WirelessHotspotManager? = null
     @Volatile private var bonjour: CarPlayBonjour? = null
-    @Volatile private var airPlayAdvertFallback: Runnable? = null
-    private val airPlayAdvertFallbackArmed = AtomicBoolean(false)
-    private val airPlayAdvertSettled = AtomicBoolean(false)
+    @Volatile private var airPlayAdvert: AirPlayAdvert? = null
     @Volatile private var bluetoothSocket: BluetoothSocket? = null
     @Volatile private var bluetoothStream: BluetoothRfcommDuplexStream? = null
     @Volatile private var wirelessTunnelChannel: Iap2Session? = null
@@ -1229,11 +1227,13 @@ class CarPlayController(
                 onEvent = { event -> debugLog("wireless bonjour: $event") },
             )
             bonjour = bonjourClient
+            val advert = AirPlayAdvert(bonjourClient, generation)
+            airPlayAdvert = advert
             bonjourClient.start()
             debugLog("wireless Bonjour services started")
             debugLog(
                 "wireless AirPlay advertisement held back: published only if the iPhone hasn't " +
-                    "connected ${AIRPLAY_ADVERT_FALLBACK_MILLIS / 1000} s after the CarPlay start",
+                    "connected ${AIRPLAY_ADVERT_FALLBACK_MILLIS / 1000} s after it has the Wi-Fi details",
             )
             if (isStaleWirelessRun(generation)) {
                 closeWirelessStack()
@@ -1285,7 +1285,7 @@ class CarPlayController(
                 onStopped = { deactivateMediaRemote(channel) },
                 onIncoming = ::onIap2Incoming,
                 onProgress = ::debugLog,
-                onStartSessionSent = { armAirPlayAdvertFallback(bonjourClient, generation) },
+                onWirelessDetailsSent = { armAirPlayAdvertFallback(advert) },
             )
             if (isStaleWirelessRun(generation)) {
                 closeWirelessStack()
@@ -1948,46 +1948,82 @@ class CarPlayController(
     }
 
     /**
-     * Publishes the AirPlay service [AIRPLAY_ADVERT_FALLBACK_MILLIS] after the first CarPlay start
-     * of this bring-up, unless the iPhone has connected by then (it has the address and port from
-     * iAP2). Kept off otherwise so the service doesn't reach a home Wi-Fi the unit is also on.
+     * One wireless bring-up's AirPlay advertisement. All state changes under its own lock, so the
+     * fallback's publish and the iPhone's connection can't cross (a publish after "connected" would
+     * stay up for the whole session).
      */
-    private fun armAirPlayAdvertFallback(client: CarPlayBonjour, generation: Int) {
-        if (!airPlayAdvertFallbackArmed.compareAndSet(false, true)) return
-        val fallback = Runnable {
-            if (closed || bonjour !== client || isStaleWirelessRun(generation)) return@Runnable
-            if (activeSession != null) return@Runnable
-            if (client.advertise()) {
+    private class AirPlayAdvert(val client: CarPlayBonjour, val generation: Int) {
+        var armedAtNanos = 0L
+        var fallback: Runnable? = null
+        var connected = false
+        var published = false
+    }
+
+    /**
+     * Publishes the AirPlay service [AIRPLAY_ADVERT_FALLBACK_MILLIS] after the iPhone first gets the
+     * Wi-Fi details over iAP2, unless it has connected by then (it has the address and port from
+     * iAP2 too). Kept off otherwise so the service doesn't reach a home Wi-Fi the unit is also on.
+     */
+    private fun armAirPlayAdvertFallback(advert: AirPlayAdvert) {
+        synchronized(advert) {
+            if (advert.armedAtNanos != 0L || advert.connected) return
+            if (airPlayAdvert !== advert || isStaleWirelessRun(advert.generation)) return
+            advert.armedAtNanos = System.nanoTime()
+            val fallback = Runnable {
+                synchronized(advert) {
+                    if (advert.connected || advert.published) return@Runnable
+                    if (airPlayAdvert !== advert || isStaleWirelessRun(advert.generation)) return@Runnable
+                    if (!advert.client.advertise()) return@Runnable
+                    advert.published = true
+                }
                 debugLog(
                     "wireless AirPlay advertised (fallback): no iPhone connection " +
-                        "${AIRPLAY_ADVERT_FALLBACK_MILLIS / 1000} s after the CarPlay start; " +
-                        "reaches ${client.reachedInterfaces().joinToString().ifEmpty { "unknown" }}",
+                        "${AIRPLAY_ADVERT_FALLBACK_MILLIS / 1000} s after the Wi-Fi details; networks " +
+                        "with IPv4: ${advert.client.reachedInterfaces().joinToString().ifEmpty { "none" }}",
                 )
             }
+            advert.fallback = fallback
+            mainHandler.postDelayed(fallback, AIRPLAY_ADVERT_FALLBACK_MILLIS)
         }
-        airPlayAdvertFallback = fallback
-        mainHandler.postDelayed(fallback, AIRPLAY_ADVERT_FALLBACK_MILLIS)
     }
 
     /** The iPhone is connected: the fallback isn't needed, and a published service is withdrawn. */
     private fun settleAirPlayAdvert() {
-        airPlayAdvertFallback?.let(mainHandler::removeCallbacks)
-        airPlayAdvertFallback = null
-        val client = bonjour ?: return
-        if (!airPlayAdvertSettled.compareAndSet(false, true)) return
-        if (client.withdraw()) {
-            debugLog("wireless AirPlay advertisement withdrawn: the iPhone is connected")
+        val advert = airPlayAdvert ?: return
+        val withdrawn: Boolean
+        val afterMillis: Long?
+        synchronized(advert) {
+            if (advert.connected) return
+            advert.connected = true
+            advert.fallback?.let(mainHandler::removeCallbacks)
+            advert.fallback = null
+            withdrawn = advert.published && advert.client.withdraw()
+            advert.published = false
+            afterMillis = advert.armedAtNanos.takeIf { it != 0L }
+                ?.let { TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - it) }
+        }
+        val after = afterMillis?.let { " %.1f s after the Wi-Fi details".format(Locale.ROOT, it / 1000.0) }.orEmpty()
+        if (withdrawn) {
+            debugLog("wireless AirPlay advertisement withdrawn: the iPhone connected$after")
         } else {
-            debugLog("wireless AirPlay advertisement not needed: the iPhone connected without it")
+            debugLog("wireless AirPlay advertisement not needed: the iPhone connected$after without it")
+        }
+    }
+
+    /** Ends this bring-up's advertisement state; the Bonjour client itself is closed by the caller. */
+    private fun dropAirPlayAdvert() {
+        val advert = airPlayAdvert ?: return
+        airPlayAdvert = null
+        synchronized(advert) {
+            advert.connected = true
+            advert.fallback?.let(mainHandler::removeCallbacks)
+            advert.fallback = null
         }
     }
 
     private fun closeWirelessStack(service: CarPlayVpnService? = vpnService) {
         media.setIapTunnelHandler(null)
-        airPlayAdvertFallback?.let(mainHandler::removeCallbacks)
-        airPlayAdvertFallback = null
-        airPlayAdvertFallbackArmed.set(false)
-        airPlayAdvertSettled.set(false)
+        dropAirPlayAdvert()
         val activeTunnel = wirelessTunnelChannel
         wirelessTunnelChannel = null
         if (activeTunnel != null) closeBestEffort("tunneled iAP2 link") { activeTunnel.close() }
@@ -2300,8 +2336,7 @@ class CarPlayController(
         private const val PAIR_TIMEOUT_MILLIS = 5 * 60_000L
         private const val VPN_CONNECT_TIMEOUT_MILLIS = 10_000L
         private const val CONTROL_BRING_UP_TIMEOUT_MILLIS = 5 * 60_000L
-
-        /** How long after the first CarPlay start the AirPlay service waits before it is published. */
+        /** How long after the iPhone first gets the Wi-Fi details the AirPlay service waits to publish. */
         private const val AIRPLAY_ADVERT_FALLBACK_MILLIS = 10_000L
         private const val PERMISSION_POLL_INTERVAL_MILLIS = 500L
         private const val PERMISSION_POLL_TIMEOUT_MILLIS = 120_000L
