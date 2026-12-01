@@ -1,13 +1,14 @@
 package app.binnacle;
 
 /**
- * The line under "Connecting to CarPlay" (and the centre's CarPlay chip): the CarPlay app's stage
+ * The line under "Connecting to CarPlay": the CarPlay app's stage
  * text, except while it retries. Its retry stages are written for its own log ("Failed: Could not
  * open iAP2 over Bluetooth with any of 1 bonded PHONE_SMART devices", "Transport error;
  * reconnecting"), which read as a failure on the dash although the next try usually connects (car
  * test, 30 Nov). Known passing problems get a short line; any other failure keeps its reason
  * (without "Failed:"), so a problem the user can fix still shows. Only the stopped-for-good state
- * says it failed.
+ * says it failed. While CarPlay connects behind the dash, the dock's CarPlay button pulses instead
+ * (no chip, owner 1 Dec); this detail shows when the button opens the CarPlay window.
  */
 final class CarPlayStage {
     private CarPlayStage() {}
@@ -33,6 +34,19 @@ final class CarPlayStage {
         String reason = stage.startsWith("Reconnecting after ") ? stage.substring("Reconnecting after ".length()) : stage;
         if (reason.startsWith("Failed:")) reason = reason.substring("Failed:".length()).trim();
         return reason;
+    }
+
+    /**
+     * The iPhone is connected and CarPlay is ready to show. A session started behind the dash
+     * (auto-connect, "Background") has no window, so it never reports streaming: it stays
+     * "connecting" with this stage until CarPlay is shown (car, 1 Dec). The texts are
+     * xcertplay's CarPlaySession.describe() (RunningWireless, WirelessActive, RunningControl).
+     * Every teardown that keeps the state at "connecting" (restart, stop, settings) sets a new
+     * stage first, so a stale "control running" doesn't outlive the session.
+     */
+    static boolean ready(String stage) {
+        return "Wireless CarPlay control running".equals(stage) || "Wireless CarPlay active".equals(stage)
+                || "CarPlay control running".equals(stage);
     }
 
     /** A stage of the CarPlay app's automatic retry ("Reconnecting after settings" is not one). */

@@ -218,7 +218,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             if (!connected) {
                 setNowPlaying(null);
                 right.setRoute(null);
-                centre.setCarPlayStage(null);
+                right.setCarPlayStatus(RightPanelView.CARPLAY_NONE);
             }
             else XcertplayLocation.restore();     // after a reboot or an xcertplay update, before CarPlay starts
             if (connected) {
@@ -252,8 +252,13 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         }
         @Override public void onCarPlayState(int state, String stage) {
             carplay.showState(state, stage);
-            // the same stage on the centre while CarPlay connects behind it (auto-connect)
-            centre.setCarPlayStage(state == CarPlayLink.STATE_CONNECTING ? CarPlayStage.detail(stage) : null);
+            // the dock's CarPlay button pulses while CarPlay connects (also behind the dash, for
+            // auto-connect) and turns green once the iPhone is connected (owner, 1 Dec). Settings
+            // open (PAUSED) has ended the session until they close, so the button is plain then.
+            boolean ready = state == CarPlayLink.STATE_STREAMING
+                    || (state == CarPlayLink.STATE_CONNECTING && CarPlayStage.ready(stage));
+            right.setCarPlayStatus(ready ? RightPanelView.CARPLAY_CONNECTED
+                    : state == CarPlayLink.STATE_CONNECTING ? RightPanelView.CARPLAY_CONNECTING : RightPanelView.CARPLAY_NONE);
             watchCarPlayLost(state);
             carplayAuto.onCarPlayState(state);
             WifiScans.forCarPlay(app.prefs(), CarPlayLink.running(state));
