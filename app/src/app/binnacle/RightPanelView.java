@@ -7,6 +7,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -469,14 +470,45 @@ public class RightPanelView extends View {
         invalidate();
     }
 
+    /** The CarPlay button's state: CarPlay off, connecting (the button pulses) or connected (lit green). */
+    static final int CARPLAY_NONE = 0, CARPLAY_CONNECTING = 1, CARPLAY_CONNECTED = 2;
+    private int carplayStatus = CARPLAY_NONE;
+    /** One pulse of the connecting CarPlay button (ms), and the redraw step while it pulses. */
+    private static final long PULSE_MS = 1400, PULSE_FRAME_MS = 50;
+    private long pulseStart;
+
+    void setCarPlayStatus(int status) {
+        if (status == carplayStatus) return;
+        carplayStatus = status;
+        pulseStart = SystemClock.uptimeMillis();
+        invalidate();
+    }
+
+    /** The connecting CarPlay button's tint now, 0 to 1 (starts at 0, a slow breath). */
+    private float pulse() {
+        double t = (SystemClock.uptimeMillis() - pulseStart) % PULSE_MS / (double) PULSE_MS;
+        return (float) (0.5 - 0.5 * Math.cos(2 * Math.PI * t));
+    }
+
+    private static int withAlpha(int colour, float alpha) {
+        return (colour & 0x00ffffff) | (Math.round(alpha * 255) << 24);
+    }
+
     private void drawDock(Canvas c) {
         for (int i = 0; i < DOCK_COUNT; i++) {
             dockRect(i, r);
             boolean lit = i == DOCK_CAMERA && cameraOn;
-            dockBg.setColor(i == pressed ? Style.LINE : lit ? (DOCK_COLOURS[i] & 0x00ffffff) | 0x40000000 : Style.PANEL2);
+            // CarPlay: lit green when connected, a pulsing green while it connects
+            float tint = lit ? 0.25f : 0;
+            if (i == DOCK_PHONE && carplayStatus == CARPLAY_CONNECTED) tint = 0.25f;
+            else if (i == DOCK_PHONE && carplayStatus == CARPLAY_CONNECTING) {
+                tint = 0.04f + 0.26f * pulse();
+                postInvalidateDelayed(PULSE_FRAME_MS);      // only while drawn: a hidden panel stops it
+            }
+            dockBg.setColor(i == pressed ? Style.LINE : tint > 0 ? withAlpha(DOCK_COLOURS[i], tint) : Style.PANEL2);
             c.drawRoundRect(r, 12, 12, dockBg);
-            if (lit && i != focus) {
-                litEdge.setColor(DOCK_COLOURS[i]);
+            if (tint > 0 && i != focus) {
+                litEdge.setColor(withAlpha(DOCK_COLOURS[i], Math.min(1, tint * 4)));
                 c.drawRoundRect(r, 12, 12, litEdge);
             } else if (i == focus) {
                 c.drawRoundRect(r, 12, 12, focusEdge);       // no border otherwise (design 2a, 15 Nov)

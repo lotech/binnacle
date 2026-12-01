@@ -185,7 +185,7 @@ public class HubActivity extends Activity {
             DashApp app = DashApp.get(HubActivity.this);
             if (drive.startedDriving(app.car) && !app.isDemo()) { finish(); return; }
             if (code == DashApp.THEME_CHANGED && lightBuilt != Style.light) recreate();
-            if (code == DashApp.PACKS_CHANGED && tab == CAR_TAB) showTab(CAR_TAB);   // whichever Car images card is showing now
+            if (code == DashApp.PACKS_CHANGED && tab == CAR_TAB) showTab(CAR_TAB);   // whichever car images line is showing now
             // the car reports its colour (code 9) after the card was built: rebuild it for that colour
             if (tab == CAR_TAB && packCardColour != DashApp.get(HubActivity.this).carColour()) showTab(CAR_TAB);
             // a door, boot or frunk opened: back to the dash. The stock CAN app only holds back its
@@ -241,8 +241,12 @@ public class HubActivity extends Activity {
         DashApp.get(this).stockCameraFallback();   // back from Android's Home or overlay screens
         if (textScaleBuilt != Style.textScale) { recreate(); return; }   // text size changed: rebuild at the new size
         if (lightBuilt != Style.light) { recreate(); return; }           // theme changed meanwhile (Auto)
-        if (tab == 1 || tab == 2 || tab == CAR_TAB) showTab(tab);   // 2: back from the over-apps switch                      // CarPlay layout / Home app may have changed meanwhile
-        else if (resumePendingUpdate()) { /* back from the install switch: keep the page, the download shows on its button */ }
+        if (tab == 1 || tab == 2 || tab == CAR_TAB) showTab(tab);   // 2: back from the over-apps switch; 1: CarPlay layout may have changed
+        else if (resumePendingUpdate()) {
+            // back from the install switch: keep the page, the download shows on its button; but the
+            // Home app card (Advanced) may have changed on Android's Home picker meanwhile
+            if (tab > UNIT_TAB && homeCardDefault != isDefaultHome()) showTab(tab);
+        }
         // back from the uninstaller: logger state (a rebuilt Updates card redraws from Updater.stage)
         else if (tab >= 4) showTab(tab);
     }
@@ -267,8 +271,8 @@ public class HubActivity extends Activity {
         switch (i) {
             case 0: content.addView(appsGrid()); break;
             // two independent columns (owner, 8 Nov: a short card left a gap beside a tall one)
+            // Home app moved to Advanced, start-up volume under the look, CarPlay together on the right (owner, 1 Dec)
             case 1: content.addView(cards(stack(
-                    homeCard(),
                     choiceCard("Theme", null, "theme", "auto",
                             new String[]{"auto", "light", "dark"}, new String[]{"Auto", "Light", "Dark"}),
                     choiceCard("Text size", null, "text_size", "100",
@@ -277,51 +281,55 @@ public class HubActivity extends Activity {
                             new String[]{"left", "right"}, new String[]{"Left", "Right"}),
                     // the stock CarPlay layout only matters for ZLink: Binnacle's CarPlay draws in the
                     // dash's own window (owner, 8 Nov: the card was out of date with it installed)
-                    UnitSetup.installed(this, UnitSetup.XCERTPLAY) ? null : infoCard("CarPlay layout", carplayLayoutText())), stack(
                     choiceCard("Start-up volume", "Media volume when the dash starts. The car sets the loudness",
                             StartupVolume.KEY, StartupVolume.DEFAULT,
                             new String[]{"100", "75", "50", "off"}, new String[]{"100%", "75%", "50%", "As is"}),
+                    UnitSetup.installed(this, UnitSetup.XCERTPLAY) ? null : infoCard("CarPlay layout", carplayLayoutText())), stack(
                     choiceCard("CarPlay auto-connect", "Connect your iPhone when the car wakes",
                             CarPlayAuto.KEY, CarPlayAuto.DEFAULT,
                             new String[]{CarPlayAuto.OFF, CarPlayAuto.BACKGROUND, CarPlayAuto.SHOW},
                             new String[]{"Off", "Background", "Show"}),
-                    btAutoConnectCard(),
+                    // the stock Bluetooth module's own auto-connect: Binnacle's CarPlay uses Android
+                    // Bluetooth and has its own auto-connect above, so only shown without it (owner, 1 Dec)
+                    btAutoConnectCard(UnitSetup.installed(this, UnitSetup.XCERTPLAY)),
                     switchCard("Pause Wi-Fi scans during CarPlay", "Stops music and call stutter away from home", WifiScans.KEY, WifiScans.DEFAULT),
                     actionCard("End CarPlay", null,
                             "End CarPlay", LocalShell.Command.END_CARPLAY)))); break;
             case 2: {
-                View dash = switchCard("Camera in the dash", "Forward camera in the centre window", "dash_camera", false);
-                View stock = switchCard("Open stock camera on Drive", "Stock camera screen instead", "auto_camera", false);
+                View camera = frontCameraCard();
                 // without the overlay app-op Android blocks the Drive camera while another app is in front
-                content.addView(Launch.canOpenOverApps(this) ? cards(dash, stock) : cards(dash, stock, overlayCard()));
+                content.addView(Launch.canOpenOverApps(this) ? cards(camera) : cards(camera, overlayCard()));
             } break;
-            case CAR_TAB: content.addView(cards(
+            // two independent columns: the taller colour card left a gap in a grid row (owner, 1 Dec)
+            case CAR_TAB: content.addView(cards(stack(
                     choiceCard("Car model", null, "car_model", "3",
                             new String[]{"3", "y"}, new String[]{"Model 3", "Model Y"}),
+                    carColourCard(),
+                    stepperCard("Approximate range at 100%", "When the car does not send an accurate range, this will estimate your range", "full_range_km", 410, 150, 700, 5, "km")), stack(
                     choiceCard("Driving side", null, "drive_side", "rhd",
                             new String[]{"lhd", "rhd"}, new String[]{"Left", "Right"}),
-                    carColourCard(),
-                    carPicturesCard(),
                     choiceCard("Units", null, "units", "auto",
                             new String[]{"auto", "metric", "imperial"}, new String[]{"Auto", "Metric", "Imperial"}),
                     choiceCard("Tyre pressure", null, "tyre_unit", "psi",
                             new String[]{"psi", "bar"}, new String[]{"psi", "bar"}),
-                    stepperCard("Range at 100%", "For the estimate under the battery %, where the car sends no range", "full_range_km", 410, 150, 700, 5, "km"),
-                    pairCard("Autopilot indication", "autopilot_rainbow", "Normal", "Rainbow road"))); break;
+                    pairCard("Autopilot indication", "autopilot_rainbow", "Normal", "Rainbow road")))); break;
             // its own page (owner, 8 Nov: Advanced was getting crowded), so a support screenshot of
             // this one tab shows everything setup changed and which unit and software it is
             case UNIT_TAB: content.addView(cards(
                     stack(unitSetupCard()),
-                    stack(thisUnitCard(), canAppCard(), networkAdbCard()))); break;
+                    stack(thisUnitCard(), networkAdbCard()))); break;
             // two independent columns: in a two-column grid each row is as tall as its taller cell,
             // which left a gap under the short cards (owner, 8 Nov); developer switches at the bottom
             default: content.addView(cards(
                     // About top left, Updates top right (owner, 8 Nov)
-                    stack(aboutCard(), setupCard(), resetCard()),
-                    stack(updateCard(), switchCard("Screenshot on corner tap", "Saved in Binnacle/screenshots", Screenshot.KEY, false),
-                            loggerCards(),
+                    // the developer switches under Reset, so both columns fill (owner, 1 Dec)
+                    stack(aboutCard(), setupCard(), resetCard(),
                             switchCard("Show raw CAN values", "Latest raw fields over the centre view, for in-car checks", "raw_overlay", false),
-                            switchCard("Demo data", "Simulated drive instead of the car feed", "demo", false)))); break;
+                            switchCard("Demo data", "Simulated drive instead of the car feed", "demo", false)),
+                    // where the screenshots go is in the README (owner, 1 Dec: title only)
+                    // Home app here: set once, not needed a tap from the dash (owner, 1 Dec)
+                    stack(updateCard(), homeCard(), switchCard("Screenshot on top left corner tap", null, Screenshot.KEY, false),
+                            loggerCards()))); break;
         }
         final ScrollView sv = pageScroll();
         if (keepScroll > 0 && sv != null) {
@@ -618,6 +626,44 @@ public class HubActivity extends Activity {
         return card;
     }
 
+    /**
+     * Front camera (owner, 1 Dec: the two switches read as unrelated): one choice for the two
+     * prefs it always was. In the dash = dash_camera (centre window, on Drive and from the Camera
+     * button). Full screen = the stock camera app, opened on Drive (auto_camera) and by the button.
+     * Off = nothing on Drive; the button still opens the stock camera app.
+     */
+    private View frontCameraCard() {
+        LinearLayout card = card("Front camera", "Opens when you shift into Drive");
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        final List<TextView> buttons = new ArrayList<>();
+        final String[] labels = {"In the dash", "Full screen", "Off"};
+        int current = prefs.getBoolean("dash_camera", false) ? 0 : prefs.getBoolean("auto_camera", false) ? 1 : 2;
+        for (int i = 0; i < labels.length; i++) {
+            final int choice = i;
+            TextView b = chip(labels[i]);
+            b.setSingleLine(true);
+            b.setEllipsize(TextUtils.TruncateAt.END);
+            b.setPadding(dp(6), 0, dp(6), 0);
+            b.setSelected(i == current);
+            b.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    prefs.edit().putBoolean("dash_camera", choice == 0).putBoolean("auto_camera", choice == 1).apply();
+                    for (TextView o : buttons) o.setSelected(o == v);
+                    // unit setup may have turned the stock camera screen off: it has to come back when
+                    // the dash stops showing the camera (Codex; audit #2)
+                    if (choice != 0 && stockCameraDisabled()) restoreStockCamera();
+                }
+            });
+            buttons.add(b);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(BUTTON_DP), 1);
+            lp.setMargins(i == 0 ? 0 : dp(8), 0, 0, 0);
+            row.addView(b, lp);
+        }
+        card.addView(row);
+        return card;
+    }
+
     /** On / off as one big chip. */
     static final String LOGGER_PKG = "app.binnacle.logger", OLD_LOGGER_PKG = "com.lotech.tesladash";
 
@@ -634,12 +680,12 @@ public class HubActivity extends Activity {
                     "An older logger that also recorded location. Uninstall it to delete its logs.", OLD_LOGGER_PKG));
         }
         if (installed(LOGGER_PKG)) {
-            box.add(switchCard("Drive logger: start with the dash",
-                    "Records car data, never location, to its own private storage; kept 7 days", "logger_autostart", false));
+            box.add(switchCard("Drive Logger app autostart",
+                    "If installed, records car data, never location, to its own private storage; kept 7 days", "logger_autostart", false));
             box.add(uninstallCard("Remove drive logger", "Uninstalling also deletes all its logs", LOGGER_PKG));
         } else {
             box.add(infoCard("Drive logger (optional)", "A developer tool that records car data, never location. "
-                    + "Not installed, and Binnacle never installs it. To add it: adb install BinnacleLogger.apk "
+                    + "To add it: adb install BinnacleLogger.apk "
                     + "from github.com/lotech/binnacle/releases"));
         }
         return stack(box.toArray(new View[0]));
@@ -672,11 +718,15 @@ public class HubActivity extends Activity {
 
     /**
      * Whether Binnacle is the Home app, and a Set as Default button that opens Android's own Home
-     * app picker (an app can't make itself the default). The Display tab is rebuilt on return
+     * app picker (an app can't make itself the default). The Advanced tab is rebuilt on return
      * (onResume), so the card shows the new state.
      */
+    /** Whether the Home app card last built showed Binnacle as the default Home. */
+    private boolean homeCardDefault;
+
     private View homeCard() {
         final boolean isDefault = isDefaultHome();
+        homeCardDefault = isDefault;
         LinearLayout card = card("Home app", isDefault ? null : "The stock dash stays installed");
         TextView b = chip(isDefault ? "Default" : "Set as Default");
         b.setSelected(isDefault);
@@ -945,7 +995,7 @@ public class HubActivity extends Activity {
 
     /**
      * Car colour for the images: Auto uses what the car reports (shown in the summary), or pick one
-     * by hand. A colour that isn't built in shows a Download button on the Car images card below.
+     * by hand. A colour that isn't built in shows a Download button under the swatches.
      */
     private View carColourCard() {
         int reported = DashApp.get(this).car.carColour;
@@ -983,6 +1033,7 @@ public class HubActivity extends Activity {
             row.addView(b, lp);
         }
         card.addView(row);
+        carImages(card);      // the images for that colour, in the same card (owner, 1 Dec)
         return card;
     }
 
@@ -1001,22 +1052,25 @@ public class HubActivity extends Activity {
     /** The car colour the Car images card was built for (-1: not reported yet). */
     private int packCardColour = Integer.MIN_VALUE;
 
-    private View carPicturesCard() {
+    /** The car images line (and Download / Remove when they aren't built in), under the colour swatches. */
+    private void carImages(final LinearLayout card) {
         final DashApp app = DashApp.get(this);
         int c = app.carColour();
         packCardColour = c;
         if (c < 0) {                                   // not reported yet: don't guess a colour to fetch
-            LinearLayout card = card("Car images", "Waiting for the car to report its colour");
-            TextView wait = chip("…");
-            wait.setEnabled(false);
-            card.addView(wait, new LinearLayout.LayoutParams(dp(150), dp(BUTTON_DP)));
-            return card;
+            card.addView(imagesLine("Images: waiting for the car to report its colour", 0));
+            return;
         }
         final String colour = c >= 0 && c < CarPacks.COLOURS.length ? CarPacks.COLOURS[c] : "silver";
         final String hand = app.artSet();   // the tab rebuilds when the model or side changes
         String what = (app.modelY() ? "Model Y, " : "Model 3, ") + colourName(colour)
                 + (hand.endsWith("lhd") ? ", left-hand drive" : ", right-hand drive");
-        final LinearLayout card = card("Car images", what);
+        // built in: nothing to do, so a status line and no button (owner, 1 Dec: a "Built in" button did nothing)
+        if (CarPacks.bundled(this, hand, colour) && !CarPacks.downloaded(this, hand, colour)) {
+            card.addView(imagesLine("Images: " + what, BUILT_IN));
+            return;
+        }
+        card.addView(imagesLine("Images: " + what, 0));
         final TextView b = chip("…");
         final Runnable refresh = new Runnable() {
             @Override public void run() {
@@ -1068,13 +1122,34 @@ public class HubActivity extends Activity {
             }
         });
         card.addView(b, new LinearLayout.LayoutParams(dp(150), dp(BUTTON_DP)));
-        return card;
     }
 
-    private View btAutoConnectCard() {
-        LinearLayout card = card("Bluetooth auto-connect", "Reconnect the phone when the car wakes");
+    private TextView imagesLine(String s, int mark) {
+        TextView t = infoLine(s, mark);
+        t.setPadding(0, dp(8), 0, dp(4));
+        return t;
+    }
+
+    /**
+     * The stock Bluetooth module's own auto-connect. With Binnacle's CarPlay (Android Bluetooth, its
+     * own auto-connect) it is hidden (owner, 1 Dec), except while it is off, so a user who turned it
+     * off here can still turn it back on (the dash-local-writes undo rule).
+     */
+    private View btAutoConnectCard(boolean hideWhileOn) {
+        final LinearLayout card = card("Bluetooth auto-connect", "Reconnect the phone when the car wakes");
         final TextView b = chip("…");
         b.setEnabled(false);
+        if (hideWhileOn) {
+            card.setVisibility(View.GONE);
+            // shown once the reply says it is off (runShell sets the text "Off")
+            b.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence t, int st, int c, int a) { }
+                @Override public void onTextChanged(CharSequence t, int st, int bf, int c) { }
+                @Override public void afterTextChanged(android.text.Editable t) {
+                    if (card.getVisibility() == View.GONE && "Off".contentEquals(t)) card.setVisibility(View.VISIBLE);
+                }
+            });
+        }
         runShell(LocalShell.Command.BT_AUTOCONNECT_GET, b, null);
         b.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -1176,13 +1251,14 @@ public class HubActivity extends Activity {
             if (!ch.applies(this)) continue;
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(0, dp(6), 0, 0);
+            row.setPadding(0, dp(8), 0, 0);
             boolean on = st.isOn(ch);
             LinearLayout label = new LinearLayout(this);
             label.setOrientation(LinearLayout.VERTICAL);
-            label.addView(text((on ? "✓  " : "•  ") + ch.title, 14, on ? Style.FG : Style.MUTED));
-            if (ch.blocked(st)) label.addView(text("    Needs root, which this unit doesn't have", 12, Style.MUTED));
-            else if (ch.untested()) label.addView(text("    Not tested on this unit's software yet", 12, Style.MUTED));
+            // the switch says whether it's on; no tick as well (owner, 1 Dec: a tick and an On read as two things)
+            label.addView(text(ch.title, 14, Style.FG));
+            if (ch.blocked(st)) label.addView(text("Needs root, which this unit doesn't have", 12, Style.MUTED));
+            else if (ch.untested()) label.addView(text("Not tested on this unit's software yet", 12, Style.MUTED));
             row.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             final TextView b = chip(on ? "On" : "Off");
             b.setSelected(on);
@@ -1217,46 +1293,70 @@ public class HubActivity extends Activity {
                     }, "unit-setup").start();
                 }
             });
-            row.addView(b, new LinearLayout.LayoutParams(dp(110), dp(40)));
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(80), dp(34));
+            blp.leftMargin = dp(12);
+            row.addView(b, blp);
             rows.addView(row);
         }
     }
 
     /**
-     * The stock CAN app build (17 Nov audit #8): a build Binnacle wasn't tested with gets car data
-     * only after Allow, remembered for that version (CanAppCheck).
+     * This unit (owner, 8 Nov; one card with the CAN app, storage and memory, 1 Dec): the versions a
+     * user is asked for in docs/COMPATIBILITY.md, read from Android only (no serial numbers).
+     * Software = the stock CarSetUp screen's System version. The CAN app build (17 Nov audit #8):
+     * one Binnacle wasn't tested with gets car data only after Allow, remembered for that version
+     * (CanAppCheck).
      */
-    private View canAppCard() {
+    private View thisUnitCard() {
+        final LinearLayout card = card("This unit", null);
+        card.addView(infoLine("Software " + UnitSetup.software(), UnitSetup.testedSoftware() ? TESTED : NOT_TESTED));
+        card.addView(infoLine(androidVersion(), 0));
+        String carplay = UnitSetup.installed(this, UnitSetup.XCERTPLAY) ? versionOf(UnitSetup.XCERTPLAY) : "not installed";
+        card.addView(infoLine("Binnacle " + versionName() + " · CarPlay " + carplay, 0));
         final String version = CanAppCheck.version(this);
-        if (version == null) return null;
-        if (CanAppCheck.allowed(this, prefs)) {
-            return infoCard("CAN app", version + (CanAppCheck.known(version) ? " · tested" : " · allowed by you"));
-        }
-        final LinearLayout card = card("CAN app", version + " · not tested yet. Car data starts once allowed.");
-        final TextView b = chip("Allow");
-        b.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                prefs.edit().putString(CanAppCheck.ALLOWED_KEY, version).apply();   // DashApp subscribes
-                b.setEnabled(false);
-                b.setText("Allowed");
-                View summary = card.getChildAt(1);
-                if (summary instanceof TextView) ((TextView) summary).setText(version + " · allowed by you");
+        if (version != null) {
+            boolean allowed = CanAppCheck.allowed(this, prefs);
+            final TextView can = infoLine("CAN app " + version,
+                    CanAppCheck.known(version) ? TESTED : allowed ? ALLOWED : NOT_TESTED);
+            card.addView(can);
+            if (!allowed) {
+                final TextView note = text("Car data starts once allowed", 12, Style.MUTED);
+                card.addView(note);
+                final TextView b = chip("Allow");
+                b.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        prefs.edit().putString(CanAppCheck.ALLOWED_KEY, version).apply();   // DashApp subscribes
+                        b.setEnabled(false);
+                        b.setText("Allowed");
+                        can.setText(infoText("CAN app " + version, ALLOWED));
+                        note.setVisibility(View.GONE);
+                    }
+                });
+                card.addView(b, new LinearLayout.LayoutParams(dp(150), dp(BUTTON_DP)));
             }
-        });
-        card.addView(b, new LinearLayout.LayoutParams(dp(150), dp(BUTTON_DP)));
+        }
+        card.addView(infoLine("Storage " + storage(), 0));
+        card.addView(infoLine("Memory " + memory(), 0));
         return card;
     }
 
-    /**
-     * This unit (owner, 8 Nov): the versions a user is asked for in docs/COMPATIBILITY.md, read
-     * from Android only (no serial numbers). Software = the stock CarSetUp screen's System version.
-     */
-    private View thisUnitCard() {
-        String carplay = UnitSetup.installed(this, UnitSetup.XCERTPLAY) ? versionOf(UnitSetup.XCERTPLAY) : "not installed";
-        return infoCard("This unit",
-                "Software " + UnitSetup.software() + (UnitSetup.testedSoftware() ? " (tested)" : " (not tested yet)") + "\n"
-                        + androidVersion() + "\n"
-                        + "Binnacle " + versionName() + " · CarPlay " + carplay);
+    /** A This unit line's mark: none, tested with Binnacle, allowed by the user, or not tested. */
+    private static final int TESTED = 1, ALLOWED = 2, NOT_TESTED = 3, BUILT_IN = 4;
+
+    private TextView infoLine(String s, int mark) {
+        TextView t = text("", 13, Style.MUTED);
+        t.setText(infoText(s, mark));
+        return t;
+    }
+
+    /** The line, then its mark in colour: "✓ Tested" (green), "✓ Allowed by you", "Not tested yet" (amber). */
+    private CharSequence infoText(String s, int mark) {
+        if (mark == 0) return s;
+        String tag = mark == TESTED ? "✓ Tested" : mark == ALLOWED ? "✓ Allowed by you" : mark == BUILT_IN ? "✓ Built in" : "Not tested yet";
+        int colour = mark == TESTED || mark == BUILT_IN ? Style.GOOD : mark == ALLOWED ? Style.FG : Style.WARN;
+        android.text.SpannableString sp = new android.text.SpannableString(s + "  " + tag);
+        sp.setSpan(new android.text.style.ForegroundColorSpan(colour), s.length() + 2, sp.length(), 0);
+        return sp;
     }
 
     private String versionOf(String pkg) {
@@ -1272,7 +1372,7 @@ public class HubActivity extends Activity {
      * itself (AdbFirewall); on lets a computer on the same Wi-Fi connect, for working on the unit.
      */
     private View networkAdbCard() {
-        LinearLayout card = card("Network ADB", "Lets a computer on the Wi-Fi control the unit. Leave off unless needed");
+        LinearLayout card = card("Network ADB (Android Debug Bridge)", "Allows a computer on the Wi-Fi to control the unit");
         final TextView b = chip(prefs.getBoolean(AdbFirewall.KEY, AdbFirewall.DEFAULT) ? "On" : "Off");
         b.setSelected(prefs.getBoolean(AdbFirewall.KEY, AdbFirewall.DEFAULT));
         b.setOnClickListener(new View.OnClickListener() {
@@ -1386,22 +1486,23 @@ public class HubActivity extends Activity {
      */
     private View updateCard() {
         // Play Protect: Google's scan prompt on apps from outside the Play Store (owner, 8 Nov)
-        LinearLayout card = card("Updates", "Binnacle " + versionName() + " · checks GitHub over Wi-Fi when you tap. "
-                + "If Google Play Protect asks, tap Install anyway.");
+        LinearLayout card = card("Updates", "Binnacle " + versionName() + " · checks GitHub over Wi-Fi\n"
+                + "If Google Play Protect asks, tap Install anyway");
         final TextView b = chip("Check for updates");
         b.setOnClickListener(new View.OnClickListener() {
             // every tap reads the release info again: a release published since the last check
             // would otherwise fail its checksum on every retry
             @Override public void onClick(View v) { check(b); }
         });
-        card.addView(b, new LinearLayout.LayoutParams(dp(340), dp(BUTTON_DP)));
+        // the card's width, not a fixed one: 340 dp ran past the card's right edge (car, 1 Dec)
+        card.addView(b, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(BUTTON_DP)));
         // download progress (owner, 8 Nov: a counting number alone was hard to read)
         final ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(1000);
         bar.setProgressTintList(android.content.res.ColorStateList.valueOf(Style.ACCENT));
         bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Style.LINE));
         bar.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Style.ACCENT));
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(340), dp(10));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(10));
         blp.topMargin = dp(8);
         card.addView(bar, blp);
         updateButton = b;

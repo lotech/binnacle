@@ -250,7 +250,7 @@ public final class SetupActivity extends Activity {
         final boolean isDefault = isDefaultHome();
         LinearLayout s = stepLayout("Open Binnacle when the unit starts",
                 isDefault ? "The stock dash is still installed if you ever want it back "
-                        + "(Display → Home app, or Advanced → Remove Binnacle)."
+                        + "(Advanced → Home app, or Advanced → Remove Binnacle)."
                         : "Android shows its Home app list: pick Binnacle. The stock dash stays installed, and you can "
                         + "switch back the same way.");
         if (isDefault) s.addView(tick("Binnacle is your Home app"));

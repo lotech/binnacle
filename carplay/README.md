@@ -139,6 +139,8 @@
 > - Which look (dark or light) CarPlay is asked for at each connection goes to the session log
 > - Embedding API 4: `setDarkMode(dark)` lets the embedding app set CarPlay's look; it then wins
 >   over Android's night mode (locked on, on the Tesla A007 dash) until the app restarts
+> - Dropping a closed controller sets a new connection stage first, as every other teardown does,
+>   so an embedding app never sees the old "active" stage after the session has gone
 
 ## Features
 
