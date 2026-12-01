@@ -626,7 +626,7 @@ public class HubActivity extends Activity {
      * Off = nothing on Drive; the button still opens the stock camera app.
      */
     private View frontCameraCard() {
-        LinearLayout card = card("Front camera", "Shows when you shift into Drive, and from the Camera button");
+        LinearLayout card = card("Front camera", "Opens when you shift into Drive");
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         final List<TextView> buttons = new ArrayList<>();
