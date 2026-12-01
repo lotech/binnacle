@@ -684,6 +684,9 @@ internal object CarPlaySession {
         val current = controller ?: return false
         if (!current.isClosed() || resetInProgress || shuttingDown) return false
         appendLog("Dropping a closed CarPlay controller")
+        // a new stage, as every other teardown sets: the old one ("Wireless CarPlay active") would
+        // otherwise outlive the session, and an embedding dash reads it as connected (#190)
+        setConnectionStage("CarPlay session ended; reconnecting")
         reconnectScheduled = false
         reconnectAttempts = 0
         reconnectExhausted = false
