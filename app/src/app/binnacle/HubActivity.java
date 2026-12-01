@@ -317,11 +317,13 @@ public class HubActivity extends Activity {
             // which left a gap under the short cards (owner, 8 Nov); developer switches at the bottom
             default: content.addView(cards(
                     // About top left, Updates top right (owner, 8 Nov)
-                    stack(aboutCard(), setupCard(), resetCard()),
-                    stack(updateCard(), switchCard("Screenshot on corner tap", "Saved in Binnacle/screenshots", Screenshot.KEY, false),
-                            loggerCards(),
+                    // the developer switches under Reset, so both columns fill (owner, 1 Dec)
+                    stack(aboutCard(), setupCard(), resetCard(),
                             switchCard("Show raw CAN values", "Latest raw fields over the centre view, for in-car checks", "raw_overlay", false),
-                            switchCard("Demo data", "Simulated drive instead of the car feed", "demo", false)))); break;
+                            switchCard("Demo data", "Simulated drive instead of the car feed", "demo", false)),
+                    // where the screenshots go is in the README (owner, 1 Dec: title only)
+                    stack(updateCard(), switchCard("Screenshot on top left corner tap", null, Screenshot.KEY, false),
+                            loggerCards()))); break;
         }
         final ScrollView sv = pageScroll();
         if (keepScroll > 0 && sv != null) {
@@ -634,8 +636,8 @@ public class HubActivity extends Activity {
                     "An older logger that also recorded location. Uninstall it to delete its logs.", OLD_LOGGER_PKG));
         }
         if (installed(LOGGER_PKG)) {
-            box.add(switchCard("Drive logger: start with the dash",
-                    "Records car data, never location, to its own private storage; kept 7 days", "logger_autostart", false));
+            box.add(switchCard("Drive Logger app autostart",
+                    "If installed, records car data, never location, to its own private storage; kept 7 days", "logger_autostart", false));
             box.add(uninstallCard("Remove drive logger", "Uninstalling also deletes all its logs", LOGGER_PKG));
         } else {
             box.add(infoCard("Drive logger (optional)", "A developer tool that records car data, never location. "
@@ -1386,22 +1388,23 @@ public class HubActivity extends Activity {
      */
     private View updateCard() {
         // Play Protect: Google's scan prompt on apps from outside the Play Store (owner, 8 Nov)
-        LinearLayout card = card("Updates", "Binnacle " + versionName() + " · checks GitHub over Wi-Fi when you tap. "
-                + "If Google Play Protect asks, tap Install anyway.");
+        LinearLayout card = card("Updates", "Binnacle " + versionName() + " · checks GitHub over Wi-Fi\n"
+                + "If Google Play Protect asks, tap Install anyway");
         final TextView b = chip("Check for updates");
         b.setOnClickListener(new View.OnClickListener() {
             // every tap reads the release info again: a release published since the last check
             // would otherwise fail its checksum on every retry
             @Override public void onClick(View v) { check(b); }
         });
-        card.addView(b, new LinearLayout.LayoutParams(dp(340), dp(BUTTON_DP)));
+        // the card's width, not a fixed one: 340 dp ran past the card's right edge (car, 1 Dec)
+        card.addView(b, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(BUTTON_DP)));
         // download progress (owner, 8 Nov: a counting number alone was hard to read)
         final ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(1000);
         bar.setProgressTintList(android.content.res.ColorStateList.valueOf(Style.ACCENT));
         bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Style.LINE));
         bar.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Style.ACCENT));
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(340), dp(10));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(10));
         blp.topMargin = dp(8);
         card.addView(bar, blp);
         updateButton = b;
