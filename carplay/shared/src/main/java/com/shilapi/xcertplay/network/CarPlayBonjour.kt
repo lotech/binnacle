@@ -34,6 +34,9 @@ data class CarPlayBonjourEndpoint(
 )
 
 sealed interface CarPlayBonjourEvent {
+    /** NSD refused the AirPlay service (its callback comes after [CarPlayBonjour.advertise] returned). */
+    data class RegistrationFailed(val errorCode: Int) : CarPlayBonjourEvent
+
     data class Resolved(val endpoint: CarPlayBonjourEndpoint) : CarPlayBonjourEvent
 
     data class Probed(
@@ -170,6 +173,7 @@ class CarPlayBonjour(
 
         override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
             Log.w(TAG, "AirPlay NSD registration failed code=$errorCode")
+            emit(CarPlayBonjourEvent.RegistrationFailed(errorCode))
         }
 
         override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) = Unit

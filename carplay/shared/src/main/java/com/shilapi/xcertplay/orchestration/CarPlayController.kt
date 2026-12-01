@@ -272,7 +272,11 @@ class CarPlayController(
     @Volatile private var bonjour: CarPlayBonjour? = null
     @Volatile private var airPlayAdvert: AirPlayAdvertGate? = null
     @Volatile private var airPlayAdvertTimer: ScheduledFuture<*>? = null
-    private val airPlayAdvertScheduler: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor()
+    private val airPlayAdvertSchedulerLazy = lazy<ScheduledExecutorService> {
+        Executors.newSingleThreadScheduledExecutor { task ->
+            Thread(task, "airplay-advert").apply { isDaemon = true }
+        }
+    }
     @Volatile private var bluetoothSocket: BluetoothSocket? = null
     @Volatile private var bluetoothStream: BluetoothRfcommDuplexStream? = null
     @Volatile private var wirelessTunnelChannel: Iap2Session? = null
@@ -317,10 +321,6 @@ class CarPlayController(
     }
 
     private val sessionListener = object : AirPlaySessionListener {
-        override fun onPeerConnected() {
-            settleAirPlayAdvert()
-        }
-
         override fun onSessionActive(session: AirPlaySession) {
             synchronized(performanceLockLifecycle) {
                 if (closed) return
@@ -344,7 +344,6 @@ class CarPlayController(
                 "AirPlay session active controller=${session.controllerId ?: "unknown"} " +
                     "peer=${session.host}",
             )
-            settleAirPlayAdvert()
             uiListener?.onSessionActive(session)
         }
 
@@ -721,7 +720,7 @@ class CarPlayController(
         publishRoute(null, hold = false)
         touchExecutor.shutdownNow()
         tunnelExecutor.shutdownNow()
-        airPlayAdvertScheduler.shutdownNow()
+        if (airPlayAdvertSchedulerLazy.isInitialized()) airPlayAdvertSchedulerLazy.value.shutdownNow()
         val service = vpnService
         unbindVpn()
         Thread(
@@ -1211,7 +1210,10 @@ class CarPlayController(
                     identity = identity,
                     pairings = pairings,
                     mfi = mfi,
-                    listener = sessionListener,
+                    // this bring-up's connections settle this bring-up's advertisement only
+                    listener = object : AirPlaySessionListener by sessionListener {
+                        override fun onPeerConnected() = settleAirPlayAdvert(advert)
+                    },
                     media = media,
                     hotspotInterface = hotspotInfo.interfaceName,
                 )
@@ -1974,8 +1976,8 @@ class CarPlayController(
     ) {
         if (airPlayAdvert !== advert || isStaleWirelessRun(generation)) return
         if (!advert.detailsSent(System.nanoTime())) return
-        airPlayAdvertTimer = runCatching {
-            airPlayAdvertScheduler.schedule(
+        val timer = runCatching {
+            airPlayAdvertSchedulerLazy.value.schedule(
                 Runnable {
                     if (airPlayAdvert === advert && !isStaleWirelessRun(generation) && advert.fallbackDue()) {
                         debugLog(
@@ -1989,22 +1991,35 @@ class CarPlayController(
                 AIRPLAY_ADVERT_FALLBACK_MILLIS,
                 TimeUnit.MILLISECONDS,
             )
-        }.getOrNull()
+        }.getOrNull() ?: return
+        airPlayAdvertTimer = timer
+        // settled or dropped while scheduling: the timer would only find nothing to do
+        if (!advert.waiting()) timer.cancel(false)
     }
 
-    /** The iPhone connected: the fallback isn't needed, and a published service is withdrawn. */
-    private fun settleAirPlayAdvert() {
-        val advert = airPlayAdvert ?: return
-        val settled = advert.connected(System.nanoTime()) ?: return
-        airPlayAdvertTimer?.cancel(false)
-        airPlayAdvertTimer = null
-        val after = settled.afterMillis
-            ?.let { " %.1f s after the Wi-Fi details".format(Locale.ROOT, it / 1000.0) }
-            .orEmpty()
-        if (settled.withdrawn) {
-            debugLog("wireless AirPlay advertisement withdrawn: the iPhone connected$after")
-        } else {
-            debugLog("wireless AirPlay advertisement not needed: the iPhone connected$after without it")
+    /**
+     * The iPhone opened a control connection to [advert]'s bring-up: the fallback isn't needed, and a
+     * published service is withdrawn. Called on the accept thread; the work (an NSD binder call and
+     * the log) runs on the advertisement thread.
+     */
+    private fun settleAirPlayAdvert(advert: AirPlayAdvertGate) {
+        val now = System.nanoTime()
+        runCatching {
+            airPlayAdvertSchedulerLazy.value.execute {
+                val settled = advert.connected(now) ?: return@execute
+                if (airPlayAdvert === advert) {
+                    airPlayAdvertTimer?.cancel(false)
+                    airPlayAdvertTimer = null
+                }
+                val after = settled.afterMillis
+                    ?.let { " %.1f s after the Wi-Fi details".format(Locale.ROOT, it / 1000.0) }
+                    .orEmpty()
+                if (settled.withdrawn) {
+                    debugLog("wireless AirPlay advertisement withdrawn: the iPhone connected$after")
+                } else {
+                    debugLog("wireless AirPlay advertisement not needed: the iPhone connected$after without it")
+                }
+            }
         }
     }
 

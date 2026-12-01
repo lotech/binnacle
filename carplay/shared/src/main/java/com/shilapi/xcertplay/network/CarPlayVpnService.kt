@@ -253,7 +253,8 @@ class CarPlayVpnService : VpnService() {
                         allowedInterface = current.allowedInterface,
                     ).also(::addSession)
                 } ?: continue
-                acceptedBy?.onPeerConnected()
+                // a listener's failure must not stop the accept loop
+                acceptedBy?.let { listener -> runCatching { listener.onPeerConnected() } }
                 session.start()
             }
         } catch (error: IOException) {

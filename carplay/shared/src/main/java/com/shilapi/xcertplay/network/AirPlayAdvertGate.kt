@@ -60,6 +60,10 @@ class AirPlayAdvertGate {
         return Settled(withdrawn, detailsAtNanos?.let { (nowNanos - it) / 1_000_000 })
     }
 
+    /** Still waiting for the iPhone: neither connected, published nor closed. */
+    @Synchronized
+    fun waiting(): Boolean = !closed && !connected && !published
+
     /** The bring-up ended; nothing is published after this (its Bonjour client is closed apart). */
     @Synchronized
     fun close() {

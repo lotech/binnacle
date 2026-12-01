@@ -213,6 +213,7 @@ class Iap2WirelessControlClient(
                             onProgress(
                                 "iap2 tx=0x5703 post-transport accessory-wifi-configuration",
                             )
+                            onWirelessDetailsSent()
                         }
                     }
 
