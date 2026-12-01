@@ -641,7 +641,7 @@ public class HubActivity extends Activity {
             box.add(uninstallCard("Remove drive logger", "Uninstalling also deletes all its logs", LOGGER_PKG));
         } else {
             box.add(infoCard("Drive logger (optional)", "A developer tool that records car data, never location. "
-                    + "Not installed, and Binnacle never installs it. To add it: adb install BinnacleLogger.apk "
+                    + "To add it: adb install BinnacleLogger.apk "
                     + "from github.com/lotech/binnacle/releases"));
         }
         return stack(box.toArray(new View[0]));
