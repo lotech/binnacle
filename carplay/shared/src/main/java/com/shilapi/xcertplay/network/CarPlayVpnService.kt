@@ -215,6 +215,7 @@ class CarPlayVpnService : VpnService() {
                 socket.tcpNoDelay = true
                 socket.keepAlive = true
                 socket.setSoLinger(true, 0)
+                var acceptedBy: AirPlaySessionListener? = null
                 val session = synchronized(this) {
                     if (!active.get()) {
                         socket.close()
@@ -234,6 +235,7 @@ class CarPlayVpnService : VpnService() {
                         runCatching { socket.close() }
                         return@synchronized null
                     }
+                    acceptedBy = current.listener
                     AirPlaySession(
                         socket = socket,
                         config = current.config,
@@ -251,6 +253,7 @@ class CarPlayVpnService : VpnService() {
                         allowedInterface = current.allowedInterface,
                     ).also(::addSession)
                 } ?: continue
+                acceptedBy?.onPeerConnected()
                 session.start()
             }
         } catch (error: IOException) {

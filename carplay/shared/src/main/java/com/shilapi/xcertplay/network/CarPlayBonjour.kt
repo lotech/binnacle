@@ -146,7 +146,7 @@ class CarPlayBonjour(
     private val identity: AirPlayIdentity,
     private val advertisedHost: String? = null,
     private val onEvent: (CarPlayBonjourEvent) -> Unit = {},
-) : Closeable {
+) : Closeable, AirPlayAdvertGate.Service {
     private val nsdManager = (context.applicationContext ?: context)
         .getSystemService(Context.NSD_SERVICE) as NsdManager
     private val services = LinkedBlockingQueue<NsdServiceInfo>()
@@ -230,10 +230,6 @@ class CarPlayBonjour(
                 }
             } catch (error: RuntimeException) {
                 closed = true
-                if (registrationRequested) {
-                    registrationRequested = false
-                    runCatching { nsdManager.unregisterService(registrationListener) }
-                }
                 if (discoveryRequested) {
                     discoveryRequested = false
                     runCatching { nsdManager.stopServiceDiscovery(discoveryListener) }
@@ -249,7 +245,7 @@ class CarPlayBonjour(
      * Publishes the AirPlay service, once per instance (NsdManager doesn't take the same listener
      * back while an unregistration may still be pending). True when this call published it.
      */
-    fun advertise(): Boolean {
+    override fun advertise(): Boolean {
         synchronized(lifecycleLock) {
             if (closed || !started || advertiseUsed) return false
             advertiseUsed = true
@@ -265,10 +261,10 @@ class CarPlayBonjour(
     }
 
     /**
-     * For the log: the up, multicast, non-loopback interfaces with an IPv4 address, i.e. the networks
-     * a published service is announced on. Anything besides the CarPlay hotspot's is a leak.
+     * For the log: the up, multicast, non-loopback interfaces with an IPv4 address, i.e. the
+     * candidate networks NSD announces a published service on (the hotspot's among them).
      */
-    fun reachedInterfaces(): List<String> = runCatching {
+    fun candidateInterfaces(): List<String> = runCatching {
         NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
             .filter { network ->
                 network.isUp && !network.isLoopback && network.supportsMulticast() &&
@@ -278,7 +274,7 @@ class CarPlayBonjour(
     }.getOrDefault(emptyList())
 
     /** Withdraws the AirPlay service. True when it was published. */
-    fun withdraw(): Boolean {
+    override fun withdraw(): Boolean {
         synchronized(lifecycleLock) {
             if (!registrationRequested) return false
             registrationRequested = false

@@ -123,7 +123,7 @@
 >   deviceid (the Wi-Fi Direct BSSID) every session, and AirPlay clients there (Music Assistant)
 >   kept adding a new speaker. The iPhone gets the address and port over iAP2; the service is
 >   published only if the iPhone hasn't connected 10 s after it first gets the Wi-Fi details, and
->   withdrawn once it has. The session log says which happened, how long the iPhone took, and on a
+>   withdrawn as soon as it opens a connection. The session log says which happened, how long the iPhone took, and on a
 >   fallback which networks it was announced on
 > - Video colours converted in the app's own shader (GL_EXT_YUV_target) using the range and
 >   matrix the phone's stream declares, for GPUs that treat every decoded picture as BT.601 TV

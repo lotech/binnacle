@@ -27,6 +27,8 @@ data class AirPlayDeviceInfo(
 
 /** Session lifecycle and command callbacks for the driver/UI layer. */
 interface AirPlaySessionListener {
+    /** A control connection from the allowed network was accepted (before pairing or RECORD). */
+    fun onPeerConnected() {}
     fun onSessionActive(session: AirPlaySession) {}
     fun onSessionEnded(session: AirPlaySession) {}
     fun onTransportError(message: String) {}
