@@ -37,16 +37,13 @@ final class CarPlayStage {
     }
 
     /**
-     * The iPhone is connected and CarPlay is ready to show. A session started behind the dash
-     * (auto-connect, "Background") has no window, so it never reports streaming: it stays
-     * "connecting" with this stage until CarPlay is shown (car, 1 Dec). The texts are
-     * xcertplay's CarPlaySession.describe() (RunningWireless, WirelessActive, RunningControl).
-     * Every teardown that keeps the state at "connecting" (restart, stop, settings) sets a new
-     * stage first, so a stale "control running" doesn't outlive the session.
+     * The iPhone is connected: xcertplay's WirelessActive stage (CarPlaySession.describe()), sent once
+     * the wireless iAP2 tunnel is up and the Bluetooth hand-off is done, a moment before the stream
+     * starts. Not "control running", which comes before the phone is identified and authenticated
+     * (Codex, #190). A background session (auto-connect) also streams, so STREAMING covers the rest.
      */
     static boolean ready(String stage) {
-        return "Wireless CarPlay control running".equals(stage) || "Wireless CarPlay active".equals(stage)
-                || "CarPlay control running".equals(stage);
+        return "Wireless CarPlay active".equals(stage);
     }
 
     /** A stage of the CarPlay app's automatic retry ("Reconnecting after settings" is not one). */

@@ -28,9 +28,9 @@ public class CarPlayStageTest {
                 "Reconnecting after settings".equals(CarPlayStage.detail("Reconnecting after settings")));
         check("normal stage as is", "Starting wireless hotspot".equals(CarPlayStage.detail("Starting wireless hotspot")));
         check("no stage", "".equals(CarPlayStage.detail(null)) && "".equals(CarPlayStage.detail("")));
-        check("control running is ready", CarPlayStage.ready("Wireless CarPlay control running"));
         check("active is ready", CarPlayStage.ready("Wireless CarPlay active"));
-        check("wired control running is ready", CarPlayStage.ready("CarPlay control running"));
+        check("control running is not ready yet", !CarPlayStage.ready("Wireless CarPlay control running"));
+        check("wired control running is not ready yet", !CarPlayStage.ready("CarPlay control running"));
         check("still connecting is not ready", !CarPlayStage.ready("Connecting Bluetooth"));
         check("a retry is not ready", !CarPlayStage.ready("Reconnecting after Failed: Wireless iAP2 tunnel closed"));
         check("no stage is not ready", !CarPlayStage.ready(null));
