@@ -290,10 +290,9 @@ public class HubActivity extends Activity {
                     actionCard("End CarPlay", null,
                             "End CarPlay", LocalShell.Command.END_CARPLAY)))); break;
             case 2: {
-                View dash = switchCard("Camera in the dash", "Forward camera in the centre window", "dash_camera", false);
-                View stock = switchCard("Open stock camera on Drive", "Stock camera screen instead", "auto_camera", false);
+                View camera = frontCameraCard();
                 // without the overlay app-op Android blocks the Drive camera while another app is in front
-                content.addView(Launch.canOpenOverApps(this) ? cards(dash, stock) : cards(dash, stock, overlayCard()));
+                content.addView(Launch.canOpenOverApps(this) ? cards(camera) : cards(camera, overlayCard()));
             } break;
             case CAR_TAB: content.addView(cards(
                     choiceCard("Car model", null, "car_model", "3",
@@ -306,7 +305,7 @@ public class HubActivity extends Activity {
                             new String[]{"auto", "metric", "imperial"}, new String[]{"Auto", "Metric", "Imperial"}),
                     choiceCard("Tyre pressure", null, "tyre_unit", "psi",
                             new String[]{"psi", "bar"}, new String[]{"psi", "bar"}),
-                    stepperCard("Range at 100%", "For the estimate under the battery %, where the car sends no range", "full_range_km", 410, 150, 700, 5, "km"),
+                    stepperCard("Approximate range at 100%", "When the car does not send an accurate range, this will estimate your range", "full_range_km", 410, 150, 700, 5, "km"),
                     pairCard("Autopilot indication", "autopilot_rainbow", "Normal", "Rainbow road"))); break;
             // its own page (owner, 8 Nov: Advanced was getting crowded), so a support screenshot of
             // this one tab shows everything setup changed and which unit and software it is
@@ -609,6 +608,44 @@ public class HubActivity extends Activity {
                     if ("menu_side".equals(key) && ("right".equals(value) != menuRightBuilt)) v.post(new Runnable() {
                         @Override public void run() { recreate(); }
                     });
+                }
+            });
+            buttons.add(b);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(BUTTON_DP), 1);
+            lp.setMargins(i == 0 ? 0 : dp(8), 0, 0, 0);
+            row.addView(b, lp);
+        }
+        card.addView(row);
+        return card;
+    }
+
+    /**
+     * Front camera (owner, 1 Dec: the two switches read as unrelated): one choice for the two
+     * prefs it always was. In the dash = dash_camera (centre window, on Drive and from the Camera
+     * button). Full screen = the stock camera app, opened on Drive (auto_camera) and by the button.
+     * Off = nothing on Drive; the button still opens the stock camera app.
+     */
+    private View frontCameraCard() {
+        LinearLayout card = card("Front camera", "Shows when you shift into Drive, and from the Camera button");
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        final List<TextView> buttons = new ArrayList<>();
+        final String[] labels = {"In the dash", "Full screen", "Off"};
+        int current = prefs.getBoolean("dash_camera", false) ? 0 : prefs.getBoolean("auto_camera", false) ? 1 : 2;
+        for (int i = 0; i < labels.length; i++) {
+            final int choice = i;
+            TextView b = chip(labels[i]);
+            b.setSingleLine(true);
+            b.setEllipsize(TextUtils.TruncateAt.END);
+            b.setPadding(dp(6), 0, dp(6), 0);
+            b.setSelected(i == current);
+            b.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    prefs.edit().putBoolean("dash_camera", choice == 0).putBoolean("auto_camera", choice == 1).apply();
+                    for (TextView o : buttons) o.setSelected(o == v);
+                    // unit setup may have turned the stock camera screen off: it has to come back when
+                    // the dash stops showing the camera (Codex; audit #2)
+                    if (choice != 0 && stockCameraDisabled()) restoreStockCamera();
                 }
             });
             buttons.add(b);
@@ -1018,6 +1055,12 @@ public class HubActivity extends Activity {
         final String hand = app.artSet();   // the tab rebuilds when the model or side changes
         String what = (app.modelY() ? "Model Y, " : "Model 3, ") + colourName(colour)
                 + (hand.endsWith("lhd") ? ", left-hand drive" : ", right-hand drive");
+        // built in: nothing to do, so a status line and no button (owner, 1 Dec: a "Built in" button did nothing)
+        if (CarPacks.bundled(this, hand, colour) && !CarPacks.downloaded(this, hand, colour)) {
+            LinearLayout card = card("Car images", null);
+            card.addView(infoLine(what, BUILT_IN));
+            return card;
+        }
         final LinearLayout card = card("Car images", what);
         final TextView b = chip("…");
         final Runnable refresh = new Runnable() {
@@ -1266,7 +1309,7 @@ public class HubActivity extends Activity {
     }
 
     /** A This unit line's mark: none, tested with Binnacle, allowed by the user, or not tested. */
-    private static final int TESTED = 1, ALLOWED = 2, NOT_TESTED = 3;
+    private static final int TESTED = 1, ALLOWED = 2, NOT_TESTED = 3, BUILT_IN = 4;
 
     private TextView infoLine(String s, int mark) {
         TextView t = text("", 13, Style.MUTED);
@@ -1277,8 +1320,8 @@ public class HubActivity extends Activity {
     /** The line, then its mark in colour: "✓ Tested" (green), "✓ Allowed by you", "Not tested yet" (amber). */
     private CharSequence infoText(String s, int mark) {
         if (mark == 0) return s;
-        String tag = mark == TESTED ? "✓ Tested" : mark == ALLOWED ? "✓ Allowed by you" : "Not tested yet";
-        int colour = mark == TESTED ? Style.GOOD : mark == ALLOWED ? Style.FG : Style.WARN;
+        String tag = mark == TESTED ? "✓ Tested" : mark == ALLOWED ? "✓ Allowed by you" : mark == BUILT_IN ? "✓ Built in" : "Not tested yet";
+        int colour = mark == TESTED || mark == BUILT_IN ? Style.GOOD : mark == ALLOWED ? Style.FG : Style.WARN;
         android.text.SpannableString sp = new android.text.SpannableString(s + "  " + tag);
         sp.setSpan(new android.text.style.ForegroundColorSpan(colour), s.length() + 2, sp.length(), 0);
         return sp;

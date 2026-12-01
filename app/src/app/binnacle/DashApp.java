@@ -561,7 +561,7 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
     /** Tyre pressure in bar (Car → Tyre pressure), else psi. */
     public boolean tyreBar() { return tyreBar; }
 
-    /** Car → Range at 100%, in km (as stored). */
+    /** Car → Approximate range at 100%, in km (as stored). */
     public int fullRangeKm() { return fullRangeKm; }
 
     /** Show raw CAN values (Advanced). */
