@@ -241,8 +241,12 @@ public class HubActivity extends Activity {
         DashApp.get(this).stockCameraFallback();   // back from Android's Home or overlay screens
         if (textScaleBuilt != Style.textScale) { recreate(); return; }   // text size changed: rebuild at the new size
         if (lightBuilt != Style.light) { recreate(); return; }           // theme changed meanwhile (Auto)
-        if (tab == 1 || tab == 2 || tab == CAR_TAB) showTab(tab);   // 2: back from the over-apps switch                      // CarPlay layout / Home app may have changed meanwhile
-        else if (resumePendingUpdate()) { /* back from the install switch: keep the page, the download shows on its button */ }
+        if (tab == 1 || tab == 2 || tab == CAR_TAB) showTab(tab);   // 2: back from the over-apps switch; 1: CarPlay layout may have changed
+        else if (resumePendingUpdate()) {
+            // back from the install switch: keep the page, the download shows on its button; but the
+            // Home app card (Advanced) may have changed on Android's Home picker meanwhile
+            if (tab > UNIT_TAB && homeCardDefault != isDefaultHome()) showTab(tab);
+        }
         // back from the uninstaller: logger state (a rebuilt Updates card redraws from Updater.stage)
         else if (tab >= 4) showTab(tab);
     }
@@ -287,7 +291,7 @@ public class HubActivity extends Activity {
                             new String[]{"Off", "Background", "Show"}),
                     // the stock Bluetooth module's own auto-connect: Binnacle's CarPlay uses Android
                     // Bluetooth and has its own auto-connect above, so only shown without it (owner, 1 Dec)
-                    UnitSetup.installed(this, UnitSetup.XCERTPLAY) ? null : btAutoConnectCard(),
+                    btAutoConnectCard(UnitSetup.installed(this, UnitSetup.XCERTPLAY)),
                     switchCard("Pause Wi-Fi scans during CarPlay", "Stops music and call stutter away from home", WifiScans.KEY, WifiScans.DEFAULT),
                     actionCard("End CarPlay", null,
                             "End CarPlay", LocalShell.Command.END_CARPLAY)))); break;
@@ -714,11 +718,15 @@ public class HubActivity extends Activity {
 
     /**
      * Whether Binnacle is the Home app, and a Set as Default button that opens Android's own Home
-     * app picker (an app can't make itself the default). The Display tab is rebuilt on return
+     * app picker (an app can't make itself the default). The Advanced tab is rebuilt on return
      * (onResume), so the card shows the new state.
      */
+    /** Whether the Home app card last built showed Binnacle as the default Home. */
+    private boolean homeCardDefault;
+
     private View homeCard() {
         final boolean isDefault = isDefaultHome();
+        homeCardDefault = isDefault;
         LinearLayout card = card("Home app", isDefault ? null : "The stock dash stays installed");
         TextView b = chip(isDefault ? "Default" : "Set as Default");
         b.setSelected(isDefault);
@@ -1122,10 +1130,26 @@ public class HubActivity extends Activity {
         return t;
     }
 
-    private View btAutoConnectCard() {
-        LinearLayout card = card("Bluetooth auto-connect", "Reconnect the phone when the car wakes");
+    /**
+     * The stock Bluetooth module's own auto-connect. With Binnacle's CarPlay (Android Bluetooth, its
+     * own auto-connect) it is hidden (owner, 1 Dec), except while it is off, so a user who turned it
+     * off here can still turn it back on (the dash-local-writes undo rule).
+     */
+    private View btAutoConnectCard(boolean hideWhileOn) {
+        final LinearLayout card = card("Bluetooth auto-connect", "Reconnect the phone when the car wakes");
         final TextView b = chip("…");
         b.setEnabled(false);
+        if (hideWhileOn) {
+            card.setVisibility(View.GONE);
+            // shown once the reply says it is off (runShell sets the text "Off")
+            b.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence t, int st, int c, int a) { }
+                @Override public void onTextChanged(CharSequence t, int st, int bf, int c) { }
+                @Override public void afterTextChanged(android.text.Editable t) {
+                    if (card.getVisibility() == View.GONE && "Off".contentEquals(t)) card.setVisibility(View.VISIBLE);
+                }
+            });
+        }
         runShell(LocalShell.Command.BT_AUTOCONNECT_GET, b, null);
         b.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -1296,7 +1320,8 @@ public class HubActivity extends Activity {
                     CanAppCheck.known(version) ? TESTED : allowed ? ALLOWED : NOT_TESTED);
             card.addView(can);
             if (!allowed) {
-                card.addView(text("Car data starts once allowed", 12, Style.MUTED));
+                final TextView note = text("Car data starts once allowed", 12, Style.MUTED);
+                card.addView(note);
                 final TextView b = chip("Allow");
                 b.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) {
@@ -1304,6 +1329,7 @@ public class HubActivity extends Activity {
                         b.setEnabled(false);
                         b.setText("Allowed");
                         can.setText(infoText("CAN app " + version, ALLOWED));
+                        note.setVisibility(View.GONE);
                     }
                 });
                 card.addView(b, new LinearLayout.LayoutParams(dp(150), dp(BUTTON_DP)));
