@@ -118,6 +118,12 @@
 > - Wireless CarPlay doesn't start when the hotspot's interface can't be found (it would otherwise
 >   answer on every network), the hotspot passphrase is never written to the logs, and the
 >   decrypted control-traffic trace goes to the session log only with "Debug logs" on
+> - Wireless CarPlay doesn't announce its `_airplay._tcp` service up front: Android's NSD can't
+>   keep it to the hotspot, so it also reached a home Wi-Fi the unit stayed on, with a new
+>   deviceid (the Wi-Fi Direct BSSID) every session, and AirPlay clients there (Music Assistant)
+>   kept adding a new speaker. The iPhone gets the address and port over iAP2; the service is
+>   published only if the iPhone hasn't connected 10 s after the CarPlay start, and withdrawn once
+>   it has. The session log says which happened and, on a fallback, which networks it reached
 > - Video colours converted in the app's own shader (GL_EXT_YUV_target) using the range and
 >   matrix the phone's stream declares, for GPUs that treat every decoded picture as BT.601 TV
 >   range (light-mode whites and pastels clipped); falls back to direct rendering without the

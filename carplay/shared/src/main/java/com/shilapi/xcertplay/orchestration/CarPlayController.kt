@@ -267,6 +267,9 @@ class CarPlayController(
     private val viewAreaGeneration = AtomicInteger(0)
     @Volatile private var hotspot: WirelessHotspotManager? = null
     @Volatile private var bonjour: CarPlayBonjour? = null
+    @Volatile private var airPlayAdvertFallback: Runnable? = null
+    private val airPlayAdvertFallbackArmed = AtomicBoolean(false)
+    private val airPlayAdvertSettled = AtomicBoolean(false)
     @Volatile private var bluetoothSocket: BluetoothSocket? = null
     @Volatile private var bluetoothStream: BluetoothRfcommDuplexStream? = null
     @Volatile private var wirelessTunnelChannel: Iap2Session? = null
@@ -334,6 +337,7 @@ class CarPlayController(
                 "AirPlay session active controller=${session.controllerId ?: "unknown"} " +
                     "peer=${session.host}",
             )
+            settleAirPlayAdvert()
             uiListener?.onSessionActive(session)
         }
 
@@ -1227,6 +1231,10 @@ class CarPlayController(
             bonjour = bonjourClient
             bonjourClient.start()
             debugLog("wireless Bonjour services started")
+            debugLog(
+                "wireless AirPlay advertisement held back: published only if the iPhone hasn't " +
+                    "connected ${AIRPLAY_ADVERT_FALLBACK_MILLIS / 1000} s after the CarPlay start",
+            )
             if (isStaleWirelessRun(generation)) {
                 closeWirelessStack()
                 return
@@ -1277,6 +1285,7 @@ class CarPlayController(
                 onStopped = { deactivateMediaRemote(channel) },
                 onIncoming = ::onIap2Incoming,
                 onProgress = ::debugLog,
+                onStartSessionSent = { armAirPlayAdvertFallback(bonjourClient, generation) },
             )
             if (isStaleWirelessRun(generation)) {
                 closeWirelessStack()
@@ -1938,8 +1947,47 @@ class CarPlayController(
         }
     }
 
+    /**
+     * Publishes the AirPlay service [AIRPLAY_ADVERT_FALLBACK_MILLIS] after the first CarPlay start
+     * of this bring-up, unless the iPhone has connected by then (it has the address and port from
+     * iAP2). Kept off otherwise so the service doesn't reach a home Wi-Fi the unit is also on.
+     */
+    private fun armAirPlayAdvertFallback(client: CarPlayBonjour, generation: Int) {
+        if (!airPlayAdvertFallbackArmed.compareAndSet(false, true)) return
+        val fallback = Runnable {
+            if (closed || bonjour !== client || isStaleWirelessRun(generation)) return@Runnable
+            if (activeSession != null) return@Runnable
+            if (client.advertise()) {
+                debugLog(
+                    "wireless AirPlay advertised (fallback): no iPhone connection " +
+                        "${AIRPLAY_ADVERT_FALLBACK_MILLIS / 1000} s after the CarPlay start; " +
+                        "reaches ${client.reachedInterfaces().joinToString().ifEmpty { "unknown" }}",
+                )
+            }
+        }
+        airPlayAdvertFallback = fallback
+        mainHandler.postDelayed(fallback, AIRPLAY_ADVERT_FALLBACK_MILLIS)
+    }
+
+    /** The iPhone is connected: the fallback isn't needed, and a published service is withdrawn. */
+    private fun settleAirPlayAdvert() {
+        airPlayAdvertFallback?.let(mainHandler::removeCallbacks)
+        airPlayAdvertFallback = null
+        val client = bonjour ?: return
+        if (!airPlayAdvertSettled.compareAndSet(false, true)) return
+        if (client.withdraw()) {
+            debugLog("wireless AirPlay advertisement withdrawn: the iPhone is connected")
+        } else {
+            debugLog("wireless AirPlay advertisement not needed: the iPhone connected without it")
+        }
+    }
+
     private fun closeWirelessStack(service: CarPlayVpnService? = vpnService) {
         media.setIapTunnelHandler(null)
+        airPlayAdvertFallback?.let(mainHandler::removeCallbacks)
+        airPlayAdvertFallback = null
+        airPlayAdvertFallbackArmed.set(false)
+        airPlayAdvertSettled.set(false)
         val activeTunnel = wirelessTunnelChannel
         wirelessTunnelChannel = null
         if (activeTunnel != null) closeBestEffort("tunneled iAP2 link") { activeTunnel.close() }
@@ -2252,6 +2300,9 @@ class CarPlayController(
         private const val PAIR_TIMEOUT_MILLIS = 5 * 60_000L
         private const val VPN_CONNECT_TIMEOUT_MILLIS = 10_000L
         private const val CONTROL_BRING_UP_TIMEOUT_MILLIS = 5 * 60_000L
+
+        /** How long after the first CarPlay start the AirPlay service waits before it is published. */
+        private const val AIRPLAY_ADVERT_FALLBACK_MILLIS = 10_000L
         private const val PERMISSION_POLL_INTERVAL_MILLIS = 500L
         private const val PERMISSION_POLL_TIMEOUT_MILLIS = 120_000L
         private const val DEVICE_AVAILABILITY_POLL_INTERVAL_MILLIS = 2_000L

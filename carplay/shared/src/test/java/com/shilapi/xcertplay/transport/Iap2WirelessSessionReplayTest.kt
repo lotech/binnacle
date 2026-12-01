@@ -56,7 +56,8 @@ class Iap2WirelessSessionReplayTest {
             ),
             replay.outcome.getOrThrow(),
         )
-        assertEquals(listOf("ready", "stopped"), replay.lifecycle)
+        // The controller times its AirPlay advertisement fallback from this one call.
+        assertEquals(listOf("ready", "start-session", "stopped"), replay.lifecycle)
     }
 
     @Test(timeout = 15_000)
@@ -91,7 +92,7 @@ class Iap2WirelessSessionReplayTest {
         )
         // A phone-side hang-up is a link failure, not a clean CHANNEL_CLOSED, but still tears down.
         assertEquals("iAP2 link ended", replay.outcome.exceptionOrNull()?.message)
-        assertEquals(listOf("ready", "stopped"), replay.lifecycle)
+        assertEquals(listOf("ready", "start-session", "stopped"), replay.lifecycle)
         assertTrue(location.stopped)
     }
 
@@ -217,6 +218,7 @@ class Iap2WirelessSessionReplayTest {
                 onStopped = { lifecycle += "stopped" },
                 onIncoming = { frame -> forwarded += frame },
                 onProgress = { message -> progress += message },
+                onStartSessionSent = { lifecycle += "start-session" },
             )
         }
         session.close()

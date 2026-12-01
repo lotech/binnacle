@@ -15,6 +15,7 @@ import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.nio.charset.StandardCharsets
@@ -127,7 +128,14 @@ object CarPlayBonjourProtocol {
 }
 
 /**
- * Publishes the accessory AirPlay service and discovers the iPhone's CarPlay control service.
+ * Discovers the iPhone's CarPlay control service and, only when asked ([advertise]), publishes the
+ * accessory AirPlay service.
+ *
+ * NsdManager can't limit a service to one interface (Android 10), so a published service also goes
+ * out on any other network the unit is on, such as a home Wi-Fi it stays joined to; with a deviceid
+ * that changes every session, AirPlay clients there pile up a new receiver each time. The iPhone gets
+ * the receiver's address and port over iAP2, so the controller publishes only as a fallback, and
+ * withdraws it once the iPhone is connected.
  *
  * The NSD callbacks only enqueue work. Resolution, probing, and [onEvent] all run on the worker
  * started by [start], so a blocking consumer callback never runs on the caller or main thread.
@@ -150,6 +158,7 @@ class CarPlayBonjour(
     @Volatile
     private var closed = false
     private var registrationRequested = false
+    private var advertiseUsed = false
     private var discoveryRequested = false
     @Volatile
     private var worker: Thread? = null
@@ -199,15 +208,16 @@ class CarPlayBonjour(
         }
     }
 
-    /** Starts publication and discovery. Calling this more than once is harmless. */
+    /**
+     * Starts discovery of the iPhone's control service; publishes nothing. Calling this more than
+     * once is harmless.
+     */
     fun start() {
         synchronized(lifecycleLock) {
             check(!closed) { "CarPlayBonjour is closed" }
             if (started) return
             started = true
             try {
-                registerAirPlay()
-                registrationRequested = true
                 nsdManager.discoverServices(
                     CARPLAY_CONTROL_SERVICE_TYPE,
                     NsdManager.PROTOCOL_DNS_SD,
@@ -232,6 +242,45 @@ class CarPlayBonjour(
                 worker = null
                 throw error
             }
+        }
+    }
+
+    /**
+     * Publishes the AirPlay service, once per instance (NsdManager doesn't take the same listener
+     * back while an unregistration may still be pending). True when this call published it.
+     */
+    fun advertise(): Boolean {
+        synchronized(lifecycleLock) {
+            if (closed || !started || advertiseUsed) return false
+            advertiseUsed = true
+            return try {
+                registerAirPlay()
+                registrationRequested = true
+                true
+            } catch (error: RuntimeException) {
+                Log.w(TAG, "AirPlay NSD registration failed", error)
+                false
+            }
+        }
+    }
+
+    /**
+     * The interfaces a published service reaches (up, multicast, not loopback, with an address),
+     * for the log: anything besides the CarPlay hotspot's interface is a network the service leaks to.
+     */
+    fun reachedInterfaces(): List<String> = runCatching {
+        NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+            .filter { it.isUp && !it.isLoopback && it.supportsMulticast() && it.inetAddresses.hasMoreElements() }
+            .map { it.name }
+    }.getOrDefault(emptyList())
+
+    /** Withdraws the AirPlay service. True when it was published. */
+    fun withdraw(): Boolean {
+        synchronized(lifecycleLock) {
+            if (!registrationRequested) return false
+            registrationRequested = false
+            runCatching { nsdManager.unregisterService(registrationListener) }
+            return true
         }
     }
 

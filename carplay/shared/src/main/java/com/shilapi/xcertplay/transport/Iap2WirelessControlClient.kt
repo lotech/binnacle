@@ -30,6 +30,7 @@ class Iap2WirelessControlClient(
         onStopped: () -> Unit = {},
         onIncoming: (Iap2Frame) -> Unit = {},
         onProgress: (String) -> Unit = {},
+        onStartSessionSent: () -> Unit = {},
     ): Iap2WirelessControlResult {
         require(identification.wireless != null) {
             "Wireless control requires an Iap2IdentificationConfig with wireless transport"
@@ -172,6 +173,7 @@ class Iap2WirelessControlClient(
                         stage = later(stage, Iap2WirelessControlStage.CARPLAY_START_SENT)
                         carPlayStartSessionsSent++
                         onProgress("iap2 tx=0x4301 carplay-start-session")
+                        onStartSessionSent()
                     }
 
                     WIRELESS_CARPLAY_UPDATE -> {
