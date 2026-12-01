@@ -309,8 +309,11 @@ class HandshakeTimeline(
                 link(LinkKind.AIRPLAY, LinkState.LISTENING)
             }
             line.startsWith("wireless Bonjour services started") -> {
-                localRow(PhaseKind.ADVERTISE, G_ADVERTISE, "Bonjour _airplay._tcp advertised", at)
+                localRow(PhaseKind.ADVERTISE, G_ADVERTISE, "Bonjour started (AirPlay service held back)", at)
                 complete(PhaseKind.ADVERTISE)
+            }
+            line.startsWith("wireless AirPlay advertised (fallback)") -> {
+                localRow(PhaseKind.ADVERTISE, G_ADVERTISE, "Bonjour _airplay._tcp advertised (fallback)", at)
             }
             line.startsWith("wireless RFCOMM attempt=") -> {
                 val attempt = field(line, "attempt", "name")

@@ -1,0 +1,86 @@
+package com.shilapi.xcertplay.network
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AirPlayAdvertGateTest {
+    private class FakeService : AirPlayAdvertGate.Service {
+        var published = false
+        var advertiseCalls = 0
+        override fun advertise(): Boolean {
+            advertiseCalls++
+            published = true
+            return true
+        }
+
+        override fun withdraw(): Boolean {
+            val was = published
+            published = false
+            return was
+        }
+    }
+
+    private fun gate(service: FakeService = FakeService()) = AirPlayAdvertGate().apply { attach(service) }
+
+    @Test
+    fun nothingIsPublishedWhenTheIphoneConnectsInTime() {
+        val service = FakeService()
+        val gate = gate(service)
+        assertTrue(gate.detailsSent(1_000_000_000L))
+        assertEquals(AirPlayAdvertGate.Settled(withdrawn = false, afterMillis = 6_400), gate.connected(7_400_000_000L))
+        assertFalse(gate.fallbackDue())
+        assertEquals(0, service.advertiseCalls)
+    }
+
+    @Test
+    fun theFallbackPublishesAndTheConnectionWithdraws() {
+        val service = FakeService()
+        val gate = gate(service)
+        assertTrue(gate.detailsSent(0))
+        assertTrue(gate.fallbackDue())
+        assertTrue(service.published)
+        assertFalse(gate.fallbackDue())
+        assertEquals(1, service.advertiseCalls)
+        assertEquals(AirPlayAdvertGate.Settled(withdrawn = true, afterMillis = 12_000), gate.connected(12_000_000_000L))
+        assertFalse(service.published)
+        assertNull(gate.connected(13_000_000_000L))
+    }
+
+    @Test
+    fun onlyTheFirstWiFiDetailsStartTheTimer() {
+        val gate = gate()
+        assertTrue(gate.detailsSent(0))
+        assertFalse(gate.detailsSent(1))
+    }
+
+    @Test
+    fun aConnectionBeforeTheWiFiDetailsStopsTheFallback() {
+        val service = FakeService()
+        val gate = gate(service)
+        assertEquals(AirPlayAdvertGate.Settled(withdrawn = false, afterMillis = null), gate.connected(5))
+        assertFalse(gate.detailsSent(10))
+        assertFalse(gate.fallbackDue())
+        assertEquals(0, service.advertiseCalls)
+    }
+
+    @Test
+    fun aClosedBringUpPublishesNothing() {
+        val service = FakeService()
+        val gate = gate(service)
+        assertTrue(gate.detailsSent(0))
+        gate.close()
+        assertFalse(gate.fallbackDue())
+        assertNull(gate.connected(1))
+        assertEquals(0, service.advertiseCalls)
+    }
+
+    @Test
+    fun noServiceYetMeansNoPublish() {
+        val gate = AirPlayAdvertGate()
+        assertTrue(gate.detailsSent(0))
+        assertFalse(gate.fallbackDue())
+    }
+}

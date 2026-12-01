@@ -47,6 +47,7 @@ import com.shilapi.xcertplay.mfi.LocalMfiAuthenticationClient
 import com.shilapi.xcertplay.mfi.MfiAuthenticationClient
 import com.shilapi.xcertplay.mfi.MfiAuthenticator
 import com.shilapi.xcertplay.mfi.RemoteMfiAuthenticationClient
+import com.shilapi.xcertplay.network.AirPlayAdvertGate
 import com.shilapi.xcertplay.network.CarPlayBonjour
 import com.shilapi.xcertplay.network.CarPlayVpnService
 import com.shilapi.xcertplay.network.LocalOnlyHotspotManager
@@ -98,6 +99,8 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -267,6 +270,13 @@ class CarPlayController(
     private val viewAreaGeneration = AtomicInteger(0)
     @Volatile private var hotspot: WirelessHotspotManager? = null
     @Volatile private var bonjour: CarPlayBonjour? = null
+    @Volatile private var airPlayAdvert: AirPlayAdvertGate? = null
+    @Volatile private var airPlayAdvertTimer: ScheduledFuture<*>? = null
+    private val airPlayAdvertSchedulerLazy = lazy<ScheduledExecutorService> {
+        Executors.newSingleThreadScheduledExecutor { task ->
+            Thread(task, "airplay-advert").apply { isDaemon = true }
+        }
+    }
     @Volatile private var bluetoothSocket: BluetoothSocket? = null
     @Volatile private var bluetoothStream: BluetoothRfcommDuplexStream? = null
     @Volatile private var wirelessTunnelChannel: Iap2Session? = null
@@ -710,6 +720,7 @@ class CarPlayController(
         publishRoute(null, hold = false)
         touchExecutor.shutdownNow()
         tunnelExecutor.shutdownNow()
+        if (airPlayAdvertSchedulerLazy.isInitialized()) airPlayAdvertSchedulerLazy.value.shutdownNow()
         val service = vpnService
         unbindVpn()
         Thread(
@@ -1187,6 +1198,9 @@ class CarPlayController(
                 wirelessAudio = true,
             )
 
+            // before the listener goes up, so an iPhone that connects at once is never missed
+            val advert = AirPlayAdvertGate()
+            airPlayAdvert = advert
             onStatus(CarPlayStatus.AttachingNetwork)
             val service = awaitVpnService()
                 ?: throw IOException("Could not bind the CarPlay AirPlay service")
@@ -1196,7 +1210,10 @@ class CarPlayController(
                     identity = identity,
                     pairings = pairings,
                     mfi = mfi,
-                    listener = sessionListener,
+                    // this bring-up's connections settle this bring-up's advertisement only
+                    listener = object : AirPlaySessionListener by sessionListener {
+                        override fun onPeerConnected() = settleAirPlayAdvert(advert)
+                    },
                     media = media,
                     hotspotInterface = hotspotInfo.interfaceName,
                 )
@@ -1225,8 +1242,13 @@ class CarPlayController(
                 onEvent = { event -> debugLog("wireless bonjour: $event") },
             )
             bonjour = bonjourClient
+            advert.attach(bonjourClient)
             bonjourClient.start()
             debugLog("wireless Bonjour services started")
+            debugLog(
+                "wireless AirPlay advertisement held back: published only if the iPhone hasn't " +
+                    "connected ${AIRPLAY_ADVERT_FALLBACK_MILLIS / 1000} s after it has the Wi-Fi details",
+            )
             if (isStaleWirelessRun(generation)) {
                 closeWirelessStack()
                 return
@@ -1277,6 +1299,9 @@ class CarPlayController(
                 onStopped = { deactivateMediaRemote(channel) },
                 onIncoming = ::onIap2Incoming,
                 onProgress = ::debugLog,
+                onWirelessDetailsSent = {
+                    armAirPlayAdvertFallback(advert, generation, bonjourClient, hotspotInfo.interfaceName)
+                },
             )
             if (isStaleWirelessRun(generation)) {
                 closeWirelessStack()
@@ -1938,8 +1963,77 @@ class CarPlayController(
         }
     }
 
+    /**
+     * Starts the AirPlay advertisement fallback ([AirPlayAdvertGate]) the first time the iPhone gets
+     * the Wi-Fi details. The publish runs on its own thread: NSD and the interface list are binder
+     * and netlink calls, kept off the main thread.
+     */
+    private fun armAirPlayAdvertFallback(
+        advert: AirPlayAdvertGate,
+        generation: Int,
+        client: CarPlayBonjour,
+        hotspotInterface: String?,
+    ) {
+        if (airPlayAdvert !== advert || isStaleWirelessRun(generation)) return
+        if (!advert.detailsSent(System.nanoTime())) return
+        val timer = runCatching {
+            airPlayAdvertSchedulerLazy.value.schedule(
+                Runnable {
+                    if (airPlayAdvert === advert && !isStaleWirelessRun(generation) && advert.fallbackDue()) {
+                        debugLog(
+                            "wireless AirPlay advertised (fallback): no iPhone connection " +
+                                "${AIRPLAY_ADVERT_FALLBACK_MILLIS / 1000} s after the Wi-Fi details; " +
+                                "hotspot=${hotspotInterface ?: "unknown"} candidate networks=" +
+                                client.candidateInterfaces().joinToString().ifEmpty { "none" },
+                        )
+                    }
+                },
+                AIRPLAY_ADVERT_FALLBACK_MILLIS,
+                TimeUnit.MILLISECONDS,
+            )
+        }.getOrNull() ?: return
+        airPlayAdvertTimer = timer
+        // settled or dropped while scheduling: the timer would only find nothing to do
+        if (!advert.waiting()) timer.cancel(false)
+    }
+
+    /**
+     * The iPhone opened a control connection to [advert]'s bring-up: the fallback isn't needed, and a
+     * published service is withdrawn. Called on the accept thread; the work (an NSD binder call and
+     * the log) runs on the advertisement thread.
+     */
+    private fun settleAirPlayAdvert(advert: AirPlayAdvertGate) {
+        val now = System.nanoTime()
+        runCatching {
+            airPlayAdvertSchedulerLazy.value.execute {
+                val settled = advert.connected(now) ?: return@execute
+                if (airPlayAdvert === advert) {
+                    airPlayAdvertTimer?.cancel(false)
+                    airPlayAdvertTimer = null
+                }
+                val after = settled.afterMillis
+                    ?.let { " %.1f s after the Wi-Fi details".format(Locale.ROOT, it / 1000.0) }
+                    .orEmpty()
+                if (settled.withdrawn) {
+                    debugLog("wireless AirPlay advertisement withdrawn: the iPhone connected$after")
+                } else {
+                    debugLog("wireless AirPlay advertisement not needed: the iPhone connected$after without it")
+                }
+            }
+        }
+    }
+
+    /** Ends this bring-up's advertisement; the Bonjour client itself is closed by the caller. */
+    private fun dropAirPlayAdvert() {
+        airPlayAdvert?.close()
+        airPlayAdvert = null
+        airPlayAdvertTimer?.cancel(false)
+        airPlayAdvertTimer = null
+    }
+
     private fun closeWirelessStack(service: CarPlayVpnService? = vpnService) {
         media.setIapTunnelHandler(null)
+        dropAirPlayAdvert()
         val activeTunnel = wirelessTunnelChannel
         wirelessTunnelChannel = null
         if (activeTunnel != null) closeBestEffort("tunneled iAP2 link") { activeTunnel.close() }
@@ -2252,6 +2346,8 @@ class CarPlayController(
         private const val PAIR_TIMEOUT_MILLIS = 5 * 60_000L
         private const val VPN_CONNECT_TIMEOUT_MILLIS = 10_000L
         private const val CONTROL_BRING_UP_TIMEOUT_MILLIS = 5 * 60_000L
+        /** How long after the iPhone first gets the Wi-Fi details the AirPlay service waits to publish. */
+        private const val AIRPLAY_ADVERT_FALLBACK_MILLIS = 10_000L
         private const val PERMISSION_POLL_INTERVAL_MILLIS = 500L
         private const val PERMISSION_POLL_TIMEOUT_MILLIS = 120_000L
         private const val DEVICE_AVAILABILITY_POLL_INTERVAL_MILLIS = 2_000L
