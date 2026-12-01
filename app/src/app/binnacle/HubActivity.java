@@ -312,7 +312,7 @@ public class HubActivity extends Activity {
             // this one tab shows everything setup changed and which unit and software it is
             case UNIT_TAB: content.addView(cards(
                     stack(unitSetupCard()),
-                    stack(thisUnitCard(), canAppCard(), networkAdbCard()))); break;
+                    stack(thisUnitCard(), networkAdbCard()))); break;
             // two independent columns: in a two-column grid each row is as tall as its taller cell,
             // which left a gap under the short cards (owner, 8 Nov); developer switches at the bottom
             default: content.addView(cards(
@@ -1178,13 +1178,14 @@ public class HubActivity extends Activity {
             if (!ch.applies(this)) continue;
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(0, dp(6), 0, 0);
+            row.setPadding(0, dp(8), 0, 0);
             boolean on = st.isOn(ch);
             LinearLayout label = new LinearLayout(this);
             label.setOrientation(LinearLayout.VERTICAL);
-            label.addView(text((on ? "✓  " : "•  ") + ch.title, 14, on ? Style.FG : Style.MUTED));
-            if (ch.blocked(st)) label.addView(text("    Needs root, which this unit doesn't have", 12, Style.MUTED));
-            else if (ch.untested()) label.addView(text("    Not tested on this unit's software yet", 12, Style.MUTED));
+            // the switch says whether it's on; no tick as well (owner, 1 Dec: a tick and an On read as two things)
+            label.addView(text(ch.title, 14, Style.FG));
+            if (ch.blocked(st)) label.addView(text("Needs root, which this unit doesn't have", 12, Style.MUTED));
+            else if (ch.untested()) label.addView(text("Not tested on this unit's software yet", 12, Style.MUTED));
             row.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             final TextView b = chip(on ? "On" : "Off");
             b.setSelected(on);
@@ -1219,46 +1220,68 @@ public class HubActivity extends Activity {
                     }, "unit-setup").start();
                 }
             });
-            row.addView(b, new LinearLayout.LayoutParams(dp(110), dp(40)));
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(80), dp(34));
+            blp.leftMargin = dp(12);
+            row.addView(b, blp);
             rows.addView(row);
         }
     }
 
     /**
-     * The stock CAN app build (17 Nov audit #8): a build Binnacle wasn't tested with gets car data
-     * only after Allow, remembered for that version (CanAppCheck).
+     * This unit (owner, 8 Nov; one card with the CAN app, storage and memory, 1 Dec): the versions a
+     * user is asked for in docs/COMPATIBILITY.md, read from Android only (no serial numbers).
+     * Software = the stock CarSetUp screen's System version. The CAN app build (17 Nov audit #8):
+     * one Binnacle wasn't tested with gets car data only after Allow, remembered for that version
+     * (CanAppCheck).
      */
-    private View canAppCard() {
+    private View thisUnitCard() {
+        final LinearLayout card = card("This unit", null);
+        card.addView(infoLine("Software " + UnitSetup.software(), UnitSetup.testedSoftware() ? TESTED : NOT_TESTED));
+        card.addView(infoLine(androidVersion(), 0));
+        String carplay = UnitSetup.installed(this, UnitSetup.XCERTPLAY) ? versionOf(UnitSetup.XCERTPLAY) : "not installed";
+        card.addView(infoLine("Binnacle " + versionName() + " · CarPlay " + carplay, 0));
         final String version = CanAppCheck.version(this);
-        if (version == null) return null;
-        if (CanAppCheck.allowed(this, prefs)) {
-            return infoCard("CAN app", version + (CanAppCheck.known(version) ? " · tested" : " · allowed by you"));
-        }
-        final LinearLayout card = card("CAN app", version + " · not tested yet. Car data starts once allowed.");
-        final TextView b = chip("Allow");
-        b.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                prefs.edit().putString(CanAppCheck.ALLOWED_KEY, version).apply();   // DashApp subscribes
-                b.setEnabled(false);
-                b.setText("Allowed");
-                View summary = card.getChildAt(1);
-                if (summary instanceof TextView) ((TextView) summary).setText(version + " · allowed by you");
+        if (version != null) {
+            boolean allowed = CanAppCheck.allowed(this, prefs);
+            final TextView can = infoLine("CAN app " + version,
+                    CanAppCheck.known(version) ? TESTED : allowed ? ALLOWED : NOT_TESTED);
+            card.addView(can);
+            if (!allowed) {
+                card.addView(text("Car data starts once allowed", 12, Style.MUTED));
+                final TextView b = chip("Allow");
+                b.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        prefs.edit().putString(CanAppCheck.ALLOWED_KEY, version).apply();   // DashApp subscribes
+                        b.setEnabled(false);
+                        b.setText("Allowed");
+                        can.setText(infoText("CAN app " + version, ALLOWED));
+                    }
+                });
+                card.addView(b, new LinearLayout.LayoutParams(dp(150), dp(BUTTON_DP)));
             }
-        });
-        card.addView(b, new LinearLayout.LayoutParams(dp(150), dp(BUTTON_DP)));
+        }
+        card.addView(infoLine("Storage " + storage(), 0));
+        card.addView(infoLine("Memory " + memory(), 0));
         return card;
     }
 
-    /**
-     * This unit (owner, 8 Nov): the versions a user is asked for in docs/COMPATIBILITY.md, read
-     * from Android only (no serial numbers). Software = the stock CarSetUp screen's System version.
-     */
-    private View thisUnitCard() {
-        String carplay = UnitSetup.installed(this, UnitSetup.XCERTPLAY) ? versionOf(UnitSetup.XCERTPLAY) : "not installed";
-        return infoCard("This unit",
-                "Software " + UnitSetup.software() + (UnitSetup.testedSoftware() ? " (tested)" : " (not tested yet)") + "\n"
-                        + androidVersion() + "\n"
-                        + "Binnacle " + versionName() + " · CarPlay " + carplay);
+    /** A This unit line's mark: none, tested with Binnacle, allowed by the user, or not tested. */
+    private static final int TESTED = 1, ALLOWED = 2, NOT_TESTED = 3;
+
+    private TextView infoLine(String s, int mark) {
+        TextView t = text("", 13, Style.MUTED);
+        t.setText(infoText(s, mark));
+        return t;
+    }
+
+    /** The line, then its mark in colour: "✓ Tested" (green), "✓ Allowed by you", "Not tested yet" (amber). */
+    private CharSequence infoText(String s, int mark) {
+        if (mark == 0) return s;
+        String tag = mark == TESTED ? "✓ Tested" : mark == ALLOWED ? "✓ Allowed by you" : "Not tested yet";
+        int colour = mark == TESTED ? Style.GOOD : mark == ALLOWED ? Style.FG : Style.WARN;
+        android.text.SpannableString sp = new android.text.SpannableString(s + "  " + tag);
+        sp.setSpan(new android.text.style.ForegroundColorSpan(colour), s.length() + 2, sp.length(), 0);
+        return sp;
     }
 
     private String versionOf(String pkg) {
@@ -1274,7 +1297,7 @@ public class HubActivity extends Activity {
      * itself (AdbFirewall); on lets a computer on the same Wi-Fi connect, for working on the unit.
      */
     private View networkAdbCard() {
-        LinearLayout card = card("Network ADB", "Lets a computer on the Wi-Fi control the unit. Leave off unless needed");
+        LinearLayout card = card("Network ADB (Android Debug Bridge)", "Allows a computer on the Wi-Fi to control the unit");
         final TextView b = chip(prefs.getBoolean(AdbFirewall.KEY, AdbFirewall.DEFAULT) ? "On" : "Off");
         b.setSelected(prefs.getBoolean(AdbFirewall.KEY, AdbFirewall.DEFAULT));
         b.setOnClickListener(new View.OnClickListener() {
