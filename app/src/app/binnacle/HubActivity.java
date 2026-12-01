@@ -296,18 +296,19 @@ public class HubActivity extends Activity {
                 // without the overlay app-op Android blocks the Drive camera while another app is in front
                 content.addView(Launch.canOpenOverApps(this) ? cards(camera) : cards(camera, overlayCard()));
             } break;
-            case CAR_TAB: content.addView(cards(
+            // two independent columns: the taller colour card left a gap in a grid row (owner, 1 Dec)
+            case CAR_TAB: content.addView(cards(stack(
                     choiceCard("Car model", null, "car_model", "3",
                             new String[]{"3", "y"}, new String[]{"Model 3", "Model Y"}),
+                    carColourCard(),
+                    stepperCard("Approximate range at 100%", "When the car does not send an accurate range, this will estimate your range", "full_range_km", 410, 150, 700, 5, "km")), stack(
                     choiceCard("Driving side", null, "drive_side", "rhd",
                             new String[]{"lhd", "rhd"}, new String[]{"Left", "Right"}),
-                    carColourCard(),
                     choiceCard("Units", null, "units", "auto",
                             new String[]{"auto", "metric", "imperial"}, new String[]{"Auto", "Metric", "Imperial"}),
                     choiceCard("Tyre pressure", null, "tyre_unit", "psi",
                             new String[]{"psi", "bar"}, new String[]{"psi", "bar"}),
-                    stepperCard("Approximate range at 100%", "When the car does not send an accurate range, this will estimate your range", "full_range_km", 410, 150, 700, 5, "km"),
-                    pairCard("Autopilot indication", "autopilot_rainbow", "Normal", "Rainbow road"))); break;
+                    pairCard("Autopilot indication", "autopilot_rainbow", "Normal", "Rainbow road")))); break;
             // its own page (owner, 8 Nov: Advanced was getting crowded), so a support screenshot of
             // this one tab shows everything setup changed and which unit and software it is
             case UNIT_TAB: content.addView(cards(
