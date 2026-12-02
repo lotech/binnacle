@@ -79,12 +79,15 @@ internal fun wifiP2pCredentials(context: Context, certificate: ByteArray): WifiP
  * identification and AirPlay names): "Binnacle" on new installs, "xcertplay" on installs set up
  * by an earlier build, decided together with the Wi-Fi name by [usesBinnacleNames].
  */
-fun carPlayAccessoryName(context: Context): String =
-    if (usesBinnacleNames(context)) CARPLAY_ACCESSORY_NAME else LEGACY_CARPLAY_ACCESSORY_NAME
+fun carPlayAccessoryName(context: Context): String = accessoryNameFor(usesBinnacleNames(context))
+
+internal fun accessoryNameFor(binnacleNames: Boolean): String =
+    if (binnacleNames) CARPLAY_ACCESSORY_NAME else LEGACY_CARPLAY_ACCESSORY_NAME
 
 /**
  * Whether this install uses the Binnacle names (Wi-Fi Direct network and CarPlay car name).
- * Decided the first time it is asked and saved, so it never changes: an install that already has
+ * Decided the first time it is asked (at the app's first start, CarPlaySession.init) and saved,
+ * so it never changes: an install that already has
  * a passphrase saved or that Android updated in place was set up by an earlier build and keeps the
  * xcertplay names its iPhone knows. Saved as the SSID prefix (`ssid_prefix`).
  */
@@ -96,7 +99,8 @@ internal fun usesBinnacleNames(context: Context): Boolean = synchronized(WIFI_P2
         prefs.getString(WIFI_P2P_PASSPHRASE_KEY, null)?.let(::isValidWifiP2pPassphrase) == true ||
             wasUpdatedInPlace(app)
     }
-    if (prefix != stored) prefs.edit().putString(WIFI_P2P_SSID_PREFIX_KEY, prefix).commit()
+    // apply(): may run on the main thread at first start; later reads in this process see it at once
+    if (prefix != stored) prefs.edit().putString(WIFI_P2P_SSID_PREFIX_KEY, prefix).apply()
     prefix == WIFI_P2P_SSID_PREFIX
 }
 

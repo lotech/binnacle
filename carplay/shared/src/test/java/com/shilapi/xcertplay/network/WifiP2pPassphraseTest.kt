@@ -60,9 +60,9 @@ class WifiP2pPassphraseTest {
         }
     }
 
-    @Test fun carPlayNamesMatchTheWifiNames() {
-        assertEquals("Binnacle", CARPLAY_ACCESSORY_NAME)
-        assertEquals("xcertplay", LEGACY_CARPLAY_ACCESSORY_NAME)
+    @Test fun carPlayNameFollowsTheWifiChoice() {
+        assertEquals("Binnacle", accessoryNameFor(binnacleNames = true))
+        assertEquals("xcertplay", accessoryNameFor(binnacleNames = false))
     }
 
     @Test fun earlierBuildCheckSkippedOnceSaved() {

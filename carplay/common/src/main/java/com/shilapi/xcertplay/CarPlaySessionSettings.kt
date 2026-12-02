@@ -60,7 +60,7 @@ internal data class CarPlaySessionSettings(
     val callEchoThreshold: Int = CallEchoSettings.DEFAULT_THRESHOLD,
     val debugLogsEnabled: Boolean,
     /** The car's name on the iPhone: "Binnacle" on new installs, "xcertplay" on older ones. */
-    val accessoryName: String = "xcertplay",
+    val accessoryName: String,
     val audioPacketCaptureEnabled: Boolean,
     val manufacturer: String,
     val model: String,
