@@ -57,32 +57,43 @@ internal fun mfiCertificateWifiP2pCredentials(
  * bits, the same for ever, and the certificate is handed to anyone who asks at /auth-setup. The
  * iPhone is told the SSID and passphrase over iAP2 each session, so neither needs to be derivable.
  *
- * New installs are named "DIRECT-Binnacle-xxxx" (owner, 2 Dec 2026). An install that already has
- * a passphrase saved was set up by an earlier build and keeps "DIRECT-xcertplayxxxx", so its
- * iPhone sees the network it already knows. The choice is saved the first time and never changes.
+ * New installs are named "DIRECT-Binnacle-xxxx" (owner, 2 Dec 2026). An install set up by an
+ * earlier build keeps "DIRECT-xcertplayxxxx", so its iPhone sees the network it already knows:
+ * one with a passphrase saved (every wireless session since 0.9 saves one), or one that Android
+ * has updated in place (covers a jump straight from a build before 0.9). The choice is saved the
+ * first time and never changes; clearing the CarPlay app's data makes it again.
  */
 internal fun wifiP2pCredentials(context: Context, certificate: ByteArray): WifiP2pCredentials =
     synchronized(WIFI_P2P_PREFS_LOCK) {
-        val prefs = context.applicationContext.getSharedPreferences(WIFI_P2P_PREFS, Context.MODE_PRIVATE)
+        val app = context.applicationContext
+        val prefs = app.getSharedPreferences(WIFI_P2P_PREFS, Context.MODE_PRIVATE)
         val stored = prefs.getString(WIFI_P2P_SSID_PREFIX_KEY, null)
-        val prefix = wifiP2pSsidPrefix(stored, prefs.contains(WIFI_P2P_PASSPHRASE_KEY))
-        val editor = prefs.edit()
-        if (prefix != stored) editor.putString(WIFI_P2P_SSID_PREFIX_KEY, prefix)
-        val passphrase = prefs.getString(WIFI_P2P_PASSPHRASE_KEY, null)?.takeIf(::isValidWifiP2pPassphrase)
-            ?: randomWifiP2pPassphrase(SecureRandom()).also { editor.putString(WIFI_P2P_PASSPHRASE_KEY, it) }
-        editor.commit()
+        val savedPassphrase = prefs.getString(WIFI_P2P_PASSPHRASE_KEY, null)?.takeIf(::isValidWifiP2pPassphrase)
+        val prefix = wifiP2pSsidPrefix(stored, savedPassphrase != null || wasUpdatedInPlace(app))
+        val passphrase = savedPassphrase ?: randomWifiP2pPassphrase(SecureRandom())
+        if (prefix != stored || passphrase != savedPassphrase) {
+            prefs.edit()
+                .putString(WIFI_P2P_SSID_PREFIX_KEY, prefix)
+                .putString(WIFI_P2P_PASSPHRASE_KEY, passphrase)
+                .commit()
+        }
         mfiCertificateWifiP2pCredentials(certificate, prefix).copy(passphrase = passphrase)
     }
 
+/** True when this app was installed by an earlier build and then updated, not freshly installed. */
+private fun wasUpdatedInPlace(context: Context): Boolean = runCatching {
+    val info = context.packageManager.getPackageInfo(context.packageName, 0)
+    info.lastUpdateTime > info.firstInstallTime
+}.getOrDefault(false)
+
 /**
  * The SSID prefix to use: the one saved before if it is one of ours, otherwise the old xcertplay
- * name for an install that already has a passphrase (set up by an earlier build), or the Binnacle
- * name for a new one. Android only accepts a group name that starts with "DIRECT-" and two letters
+ * name for an install set up by an earlier build, or the Binnacle name for a new one. Android only accepts a group name that starts with "DIRECT-" and two letters
  * or digits; both prefixes do.
  */
-internal fun wifiP2pSsidPrefix(storedPrefix: String?, hasSavedPassphrase: Boolean): String = when {
+internal fun wifiP2pSsidPrefix(storedPrefix: String?, setUpByEarlierBuild: Boolean): String = when {
     storedPrefix == LEGACY_WIFI_P2P_SSID_PREFIX || storedPrefix == WIFI_P2P_SSID_PREFIX -> storedPrefix
-    hasSavedPassphrase -> LEGACY_WIFI_P2P_SSID_PREFIX
+    setUpByEarlierBuild -> LEGACY_WIFI_P2P_SSID_PREFIX
     else -> WIFI_P2P_SSID_PREFIX
 }
 

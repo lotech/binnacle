@@ -33,7 +33,7 @@ class WifiP2pPassphraseTest {
     }
 
     @Test fun newInstallGetsBinnacleName() {
-        assertEquals("DIRECT-Binnacle-", wifiP2pSsidPrefix(null, hasSavedPassphrase = false))
+        assertEquals("DIRECT-Binnacle-", wifiP2pSsidPrefix(null, setUpByEarlierBuild = false))
         val ssid = mfiCertificateWifiP2pCredentials(byteArrayOf(1, 2, 3), WIFI_P2P_SSID_PREFIX).ssid
         assertTrue(ssid.matches(Regex("DIRECT-Binnacle-[0-9a-f]{4}")))
         assertEquals(
@@ -43,13 +43,13 @@ class WifiP2pPassphraseTest {
     }
 
     @Test fun existingInstallKeepsXcertplayName() {
-        assertEquals("DIRECT-xcertplay", wifiP2pSsidPrefix(null, hasSavedPassphrase = true))
+        assertEquals("DIRECT-xcertplay", wifiP2pSsidPrefix(null, setUpByEarlierBuild = true))
     }
 
     @Test fun savedChoiceNeverChanges() {
-        assertEquals("DIRECT-xcertplay", wifiP2pSsidPrefix("DIRECT-xcertplay", hasSavedPassphrase = false))
-        assertEquals("DIRECT-Binnacle-", wifiP2pSsidPrefix("DIRECT-Binnacle-", hasSavedPassphrase = true))
-        assertEquals("DIRECT-Binnacle-", wifiP2pSsidPrefix("something else", hasSavedPassphrase = false))
+        assertEquals("DIRECT-xcertplay", wifiP2pSsidPrefix("DIRECT-xcertplay", setUpByEarlierBuild = false))
+        assertEquals("DIRECT-Binnacle-", wifiP2pSsidPrefix("DIRECT-Binnacle-", setUpByEarlierBuild = true))
+        assertEquals("DIRECT-Binnacle-", wifiP2pSsidPrefix("something else", setUpByEarlierBuild = false))
     }
 
     @Test fun namesAreValidWifiDirectGroupNames() {
