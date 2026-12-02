@@ -62,7 +62,9 @@ final class UnitSetup {
         BT_VOLUME_FIX("Car Bluetooth volume fix",
                 LocalShell.Command.BT_VOLUME_FIX_ON, LocalShell.Command.BT_VOLUME_FIX_OFF, true, true),
         CARPLAY_CALLS("CarPlay calls",
-                LocalShell.Command.CARPLAY_CALLS_ON, LocalShell.Command.CARPLAY_CALLS_OFF, false, false);
+                LocalShell.Command.CARPLAY_CALLS_ON, LocalShell.Command.CARPLAY_CALLS_OFF, false, false),
+        /** Not a shell command: Android's own Bluetooth name, through BluetoothName (owner OK 2 Dec). */
+        BT_NAME("Bluetooth name “CarPlay”", null, null, false, true);
 
         final String title;
         final LocalShell.Command on, off;
@@ -82,7 +84,7 @@ final class UnitSetup {
             this.off = off;
             this.needsRestart = needsRestart;
             this.anySoftware = anySoftware;
-            this.needsRoot = on.shell.contains("su 0") || off.shell.contains("su 0");
+            this.needsRoot = on != null && (on.shell.contains("su 0") || off.shell.contains("su 0"));
         }
 
         /** Can't be changed on this unit: it needs root and the unit (which answered) has none. */
@@ -99,6 +101,9 @@ final class UnitSetup {
         boolean applies(Context c) {
             switch (this) {
                 case ANDROID_BT: case BT_VOLUME_FIX: case CARPLAY_CALLS: return installed(c, XCERTPLAY);
+                // only once Android Bluetooth is on (ANDROID_BT, after a restart) and still has the
+                // factory name (or ours): a name the owner chose by hand is left alone
+                case BT_NAME: return installed(c, XCERTPLAY) && BluetoothName.applies();
                 case STOCK_CAMERA: return installed(c, Launch.CAMERA.getPackageName());
                 case STOCK_TOASTS: return installed(c, Launch.STOCK_DASH.getPackageName());
                 default: return true;
@@ -139,6 +144,7 @@ final class UnitSetup {
         Status s = new Status();
         PackageManager pm = c.getPackageManager();
         s.on.put(Change.STOCK_CAMERA, disabled(pm, STOCK_CAMERA));
+        s.on.put(Change.BT_NAME, BluetoothName.isOn());
         s.on.put(Change.CARPLAY_CALLS, installed(c, XCERTPLAY)
                 && pm.checkPermission("android.permission.CALL_PHONE", XCERTPLAY) == PackageManager.PERMISSION_GRANTED
                 && disabled(pm, DIALER_INCALL));
@@ -177,6 +183,7 @@ final class UnitSetup {
 
     /** Turns one change on or off (its undo). Throws with the shell's reply if it didn't work. */
     static void set(Change ch, boolean wantOn) throws Exception {
+        if (ch == Change.BT_NAME) { BluetoothName.set(wantOn); return; }
         LocalShell.Command cmd = wantOn ? ch.on : ch.off;
         LocalShell.run(cmd);
     }

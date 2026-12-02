@@ -281,6 +281,17 @@ only '^android/media/AudioManager\.' 'app/binnacle/StartupVolume'
 never '^android/media/AudioManager\.(setParameters|setMode|setRingerMode|setMicrophoneMute|setSpeakerphoneOn|setBluetoothScoOn|startBluetoothSco|setStreamMute|setStreamSolo|setWiredHeadsetOn|adjustVolume|adjustSuggestedStreamVolume|setAllowedCapturePolicy)$|^android/media/AudioSystem'
 [ "$(refs '^android/media/AudioManager\.(setStreamVolume|adjustStreamVolume)$' | wc -l | tr -d ' ')" = 2 ] || bad "StartupVolume may set the music level and unmute it, once each"
 
+# Bluetooth: only BluetoothName (owner OK 2 Dec), and only the adapter's name and on/off state:
+# read them, and one setName between the two fixed names (its strings pinned below).
+only '^android/bluetooth/' 'app/binnacle/BluetoothName'
+refs '^android/bluetooth/' | awk -F'\t' '$4 !~ /^android\/bluetooth\/BluetoothAdapter(\.(getDefaultAdapter|isEnabled|getName|setName))?$/' | grep . >&2 \
+    && bad "BluetoothName may only read the adapter's name and state and rename it (above)"
+[ "$(refs '^android/bluetooth/BluetoothAdapter\.setName$' | wc -l | tr -d ' ')" = 1 ] || bad "exactly one Bluetooth rename allowed (BluetoothName.set)"
+only_method '^android/bluetooth/BluetoothAdapter\.setName$' 'app/binnacle/BluetoothName' 'set'
+got=$(refs '^String:' | awk -F'\t' '$1 == "app/binnacle/BluetoothName" { print $4 }' | sort -u | tr '\n' '|')
+[ "$got" = "String:A007|String:Android Bluetooth is off|String:Android refused the name|String:Bluetooth has another name|String:CarPlay|" ] \
+    || bad "BluetoothName's strings changed: $got"
+
 # 8. No string anywhere that names a car-write path, even if nothing calls it yet.
 never '^String:.*(com\.xbs\.carsetup|com\.xbs\.can\.provider|/dev/tty|ttyHS|McuSerial|McuManager|com\.mct\.serial|txMessengerPack|txGeneralProtocol|txPerformUartPack|txUpdateProtocol|setUartNormalTransmitEnable|writeData)'
 

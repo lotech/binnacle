@@ -276,5 +276,17 @@ grep -qxF '    private static String target(Context c, boolean carplay) {' "$U" 
 [ "$(grep -c 'createSession(' "$U")" = 1 ] || bad "Updater may create exactly one install session"
 grep -nE '\.uninstall\(|setInstallerPackageName|setInstallReason|setGrantedRuntimePermissions|setWhitelistedRestrictedPermissions' "$U" && bad "Updater may only install this app (above)"
 
+# 6c. BluetoothName (owner OK 2 Dec): the only Bluetooth use. It reads the dash's Bluetooth name and
+#     whether the radio is on, and renames it between the two fixed names, nothing else (no enable,
+#     disable, scan, pair, connect or profile). check_bytecode.sh pins the same calls.
+B=src/app/binnacle/BluetoothName.java
+for f in $(grep -rlE 'android\.bluetooth|Bluetooth(Adapter|Manager|Device|Gatt|Socket|Profile|LeScanner|LeAdvertiser)' src); do
+  [ "$f" = "$B" ] || bad "Bluetooth used outside BluetoothName: $f"
+done
+grep -qxF '    static final String FACTORY = "A007";' "$B" && grep -qxF '    static final String NAME = "CarPlay";' "$B" || bad "BluetoothName's names changed"
+[ "$(grep -c 'setName(' "$B")" = 1 ] && grep -qxF '        if (!a.setName(to)) throw new IllegalStateException("Android refused the name");' "$B" \
+    && grep -qxF '        String to = on ? NAME : FACTORY;' "$B" || bad "BluetoothName may only rename between FACTORY and NAME"
+grep -nE '\.(enable|disable|setScanMode|startDiscovery|cancelDiscovery|getProfileProxy|listenUsing[A-Za-z]*|getRemoteDevice|getBondedDevices|getBluetoothLe[A-Za-z]*|startLeScan|factoryReset)\(' "$B" && bad "BluetoothName may only read and rename (above)"
+
 [ $fail -eq 0 ] && echo "check_readonly: OK (receive-only: IMcuService register/unregister only)"
 exit $fail

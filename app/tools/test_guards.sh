@@ -157,6 +157,11 @@ edit "CameraPane: a second FileWriter"   CameraPane.java 's|    private static v
 edit "StartupVolume: MCU-report volume flag" StartupVolume.java 's|CAR_SERVICE_SET = 0x2000;|CAR_SERVICE_SET = 0x4000;|' any
 edit "StartupVolume: flags from elsewhere"  StartupVolume.java 's|level, CAR_SERVICE_SET);|level, CAR_SERVICE_SET \| 0x4000);|' any
 edit "StartupVolume: audio HAL parameters" StartupVolume.java 's|        audio.setStreamVolume(AudioManager.STREAM_MUSIC, level, CAR_SERVICE_SET);|        audio.setStreamVolume(AudioManager.STREAM_MUSIC, level, CAR_SERVICE_SET);\n        audio.setParameters("x=1");|'
+evil "Bluetooth outside BluetoothName"    'android.bluetooth.BluetoothAdapter.getDefaultAdapter().setName("x");'
+edit "BluetoothName: another name"        BluetoothName.java 's|NAME = "CarPlay";|NAME = "Other";|' any
+edit "BluetoothName: name from the caller" BluetoothName.java 's|    static void set(boolean on) {|    static void rename(String n) { BluetoothAdapter.getDefaultAdapter().setName(n); }\n\n    static void set(boolean on) {|'
+edit "BluetoothName: turns Bluetooth off"  BluetoothName.java 's|        String to = on ? NAME : FACTORY;|        a.disable();\n        String to = on ? NAME : FACTORY;|'
+edit "BluetoothName: lists paired devices" BluetoothName.java 's|        String now = a.getName();|        String now = a.getName() + a.getBondedDevices();|'
 fake_nested() {
     local d; d=$(copy_app)
     printf 'package app.binnacle;\nfinal class LocalShell$X { static void go() throws Exception { new java.net.Socket("127.0.0.1", 5555).close(); } }\n' > "$d/src/app/binnacle/Evil.java"
