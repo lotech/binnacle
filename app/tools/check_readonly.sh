@@ -1,7 +1,8 @@
 #!/bin/bash
 # ABSOLUTE RULE: this app never sends anything to the CAN bus or the MCU. It only receives.
 # Dash-local writes (a setting or property on the unit itself) are allowed only when the owner has
-# approved that exact change, and only as a pinned LocalShell command below (CLAUDE.md).
+# approved that exact change, and only as a pinned LocalShell command below (CLAUDE.md), or the one
+# pinned Android API exception in 6c (BluetoothName).
 # This guard runs before every build (build.sh) and fails it if the source could write to the car.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -285,7 +286,10 @@ for f in $(grep -rlE 'android\.bluetooth|Bluetooth(Adapter|Manager|Device|Gatt|S
 done
 grep -qxF '    static final String FACTORY = "A007";' "$B" && grep -qxF '    static final String NAME = "CarPlay";' "$B" || bad "BluetoothName's names changed"
 [ "$(grep -c 'setName(' "$B")" = 1 ] && grep -qxF '        if (!a.setName(to)) throw new IllegalStateException("Android refused the name");' "$B" \
-    && grep -qxF '        String to = on ? NAME : FACTORY;' "$B" || bad "BluetoothName may only rename between FACTORY and NAME"
+    && grep -qxF '        String to = on ? NAME : FACTORY;' "$B" \
+    && grep -qxF '        if (!FACTORY.equals(now) && !NAME.equals(now)) throw new IllegalStateException("Bluetooth has another name");' "$B" \
+    && [ "$(grep -cE '(^|[^A-Za-z0-9_.])(to|now|FACTORY|NAME) *[-+]?= ' "$B")" = 4 ] \
+    || bad "BluetoothName may only rename between FACTORY and NAME, and only from one of them"
 grep -nE '\.(enable|disable|setScanMode|startDiscovery|cancelDiscovery|getProfileProxy|listenUsing[A-Za-z]*|getRemoteDevice|getBondedDevices|getBluetoothLe[A-Za-z]*|startLeScan|factoryReset)\(' "$B" && bad "BluetoothName may only read and rename (above)"
 
 [ $fail -eq 0 ] && echo "check_readonly: OK (receive-only: IMcuService register/unregister only)"

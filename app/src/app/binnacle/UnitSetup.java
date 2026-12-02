@@ -12,7 +12,8 @@ import java.util.EnumMap;
 /**
  * Unit setup (owner, 8 Nov): the changes the owner made by hand over adb, so that a new user who
  * only installs Binnacle gets the same unit. Each one is a pair of pinned LocalShell commands (on
- * and its undo), opt-in from setup's "Set up the unit" step or Settings → Unit, and listed
+ * and its undo), except BT_NAME, which goes through Android's own Bluetooth API (BluetoothName,
+ * no shell, on and off are null), opt-in from setup's "Set up the unit" step or Settings → Unit, and listed
  * with its undo in docs/UNIT-CHANGES.md. Nothing here touches the car, the MCU or CAN.
  *
  * LocalShell needs the unit's ADB on 127.0.0.1:5555, which a fresh unit only has after the one
@@ -103,7 +104,7 @@ final class UnitSetup {
                 case ANDROID_BT: case BT_VOLUME_FIX: case CARPLAY_CALLS: return installed(c, XCERTPLAY);
                 // only once Android Bluetooth is on (ANDROID_BT, after a restart) and still has the
                 // factory name (or ours): a name the owner chose by hand is left alone
-                case BT_NAME: return installed(c, XCERTPLAY) && BluetoothName.applies();
+                case BT_NAME: return installed(c, XCERTPLAY) && btNameOffered;
                 case STOCK_CAMERA: return installed(c, Launch.CAMERA.getPackageName());
                 case STOCK_TOASTS: return installed(c, Launch.STOCK_DASH.getPackageName());
                 default: return true;
@@ -123,6 +124,9 @@ final class UnitSetup {
             return true;
         }
     }
+
+    /** BluetoothName.applies() as of the last read(): it asks Android Bluetooth, which read() does off the main thread. */
+    private static volatile boolean btNameOffered;
 
     /** What is in place now. */
     static final class Status {
@@ -144,6 +148,7 @@ final class UnitSetup {
         Status s = new Status();
         PackageManager pm = c.getPackageManager();
         s.on.put(Change.STOCK_CAMERA, disabled(pm, STOCK_CAMERA));
+        btNameOffered = BluetoothName.applies();
         s.on.put(Change.BT_NAME, BluetoothName.isOn());
         s.on.put(Change.CARPLAY_CALLS, installed(c, XCERTPLAY)
                 && pm.checkPermission("android.permission.CALL_PHONE", XCERTPLAY) == PackageManager.PERMISSION_GRANTED
@@ -184,6 +189,9 @@ final class UnitSetup {
     /** Turns one change on or off (its undo). Throws with the shell's reply if it didn't work. */
     static void set(Change ch, boolean wantOn) throws Exception {
         if (ch == Change.BT_NAME) { BluetoothName.set(wantOn); return; }
+        // Android Bluetooth going off: put its factory name back first, while it can still be
+        // changed (with the radio off the Bluetooth name row isn't shown, so it couldn't be undone)
+        if (ch == Change.ANDROID_BT && !wantOn && BluetoothName.isOn()) BluetoothName.set(false);
         LocalShell.Command cmd = wantOn ? ch.on : ch.off;
         LocalShell.run(cmd);
     }

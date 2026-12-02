@@ -37,8 +37,12 @@ final class BluetoothName {
         return NAME.equals(current());
     }
 
-    /** Renames the radio to "CarPlay" (on) or back to "A007" (off). Throws if it can't. */
-    static void set(boolean on) {
+    /**
+     * Renames the radio to "CarPlay" (on) or back to "A007" (off), and waits up to 3 s for Android to
+     * report the new name (setName only queues it), so a read right after shows it. Throws if it
+     * can't. Blocking: run it off the main thread.
+     */
+    static void set(boolean on) throws InterruptedException {
         BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
         if (a == null || !a.isEnabled()) throw new IllegalStateException("Android Bluetooth is off");
         String to = on ? NAME : FACTORY;
@@ -46,5 +50,6 @@ final class BluetoothName {
         if (to.equals(now)) return;
         if (!FACTORY.equals(now) && !NAME.equals(now)) throw new IllegalStateException("Bluetooth has another name");
         if (!a.setName(to)) throw new IllegalStateException("Android refused the name");
+        for (int i = 0; i < 30 && !to.equals(a.getName()); i++) Thread.sleep(100);
     }
 }
