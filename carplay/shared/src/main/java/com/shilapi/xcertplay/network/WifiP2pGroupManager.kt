@@ -65,20 +65,40 @@ internal fun mfiCertificateWifiP2pCredentials(
  */
 internal fun wifiP2pCredentials(context: Context, certificate: ByteArray): WifiP2pCredentials =
     synchronized(WIFI_P2P_PREFS_LOCK) {
-        val app = context.applicationContext
-        val prefs = app.getSharedPreferences(WIFI_P2P_PREFS, Context.MODE_PRIVATE)
-        val stored = prefs.getString(WIFI_P2P_SSID_PREFIX_KEY, null)
+        val prefix = if (usesBinnacleNames(context)) WIFI_P2P_SSID_PREFIX else LEGACY_WIFI_P2P_SSID_PREFIX
+        val prefs = context.applicationContext.getSharedPreferences(WIFI_P2P_PREFS, Context.MODE_PRIVATE)
         val savedPassphrase = prefs.getString(WIFI_P2P_PASSPHRASE_KEY, null)?.takeIf(::isValidWifiP2pPassphrase)
-        val prefix = wifiP2pSsidPrefix(stored, savedPassphrase != null || wasUpdatedInPlace(app))
-        val passphrase = savedPassphrase ?: randomWifiP2pPassphrase(SecureRandom())
-        if (prefix != stored || passphrase != savedPassphrase) {
-            prefs.edit()
-                .putString(WIFI_P2P_SSID_PREFIX_KEY, prefix)
-                .putString(WIFI_P2P_PASSPHRASE_KEY, passphrase)
-                .commit()
+        val passphrase = savedPassphrase ?: randomWifiP2pPassphrase(SecureRandom()).also {
+            prefs.edit().putString(WIFI_P2P_PASSPHRASE_KEY, it).commit()
         }
         mfiCertificateWifiP2pCredentials(certificate, prefix).copy(passphrase = passphrase)
     }
+
+/**
+ * The name the iPhone shows for this car under Settings > General > CarPlay (the iAP2
+ * identification and AirPlay names): "Binnacle" on new installs, "xcertplay" on installs set up
+ * by an earlier build, decided together with the Wi-Fi name by [usesBinnacleNames].
+ */
+fun carPlayAccessoryName(context: Context): String =
+    if (usesBinnacleNames(context)) CARPLAY_ACCESSORY_NAME else LEGACY_CARPLAY_ACCESSORY_NAME
+
+/**
+ * Whether this install uses the Binnacle names (Wi-Fi Direct network and CarPlay car name).
+ * Decided the first time it is asked and saved, so it never changes: an install that already has
+ * a passphrase saved or that Android updated in place was set up by an earlier build and keeps the
+ * xcertplay names its iPhone knows. Saved as the SSID prefix (`ssid_prefix`).
+ */
+internal fun usesBinnacleNames(context: Context): Boolean = synchronized(WIFI_P2P_PREFS_LOCK) {
+    val app = context.applicationContext
+    val prefs = app.getSharedPreferences(WIFI_P2P_PREFS, Context.MODE_PRIVATE)
+    val stored = prefs.getString(WIFI_P2P_SSID_PREFIX_KEY, null)
+    val prefix = wifiP2pSsidPrefix(stored) {
+        prefs.getString(WIFI_P2P_PASSPHRASE_KEY, null)?.let(::isValidWifiP2pPassphrase) == true ||
+            wasUpdatedInPlace(app)
+    }
+    if (prefix != stored) prefs.edit().putString(WIFI_P2P_SSID_PREFIX_KEY, prefix).commit()
+    prefix == WIFI_P2P_SSID_PREFIX
+}
 
 /** True when this app was installed by an earlier build and then updated, not freshly installed. */
 private fun wasUpdatedInPlace(context: Context): Boolean = runCatching {
@@ -91,9 +111,9 @@ private fun wasUpdatedInPlace(context: Context): Boolean = runCatching {
  * name for an install set up by an earlier build, or the Binnacle name for a new one. Android only accepts a group name that starts with "DIRECT-" and two letters
  * or digits; both prefixes do.
  */
-internal fun wifiP2pSsidPrefix(storedPrefix: String?, setUpByEarlierBuild: Boolean): String = when {
+internal fun wifiP2pSsidPrefix(storedPrefix: String?, setUpByEarlierBuild: () -> Boolean): String = when {
     storedPrefix == LEGACY_WIFI_P2P_SSID_PREFIX || storedPrefix == WIFI_P2P_SSID_PREFIX -> storedPrefix
-    setUpByEarlierBuild -> LEGACY_WIFI_P2P_SSID_PREFIX
+    setUpByEarlierBuild() -> LEGACY_WIFI_P2P_SSID_PREFIX
     else -> WIFI_P2P_SSID_PREFIX
 }
 
@@ -644,6 +664,8 @@ class WifiP2pGroupManager(
 internal const val WIFI_P2P_SSID_PREFIX = "DIRECT-Binnacle-"
 /** Installs set up before 1.4.17 keep this one, so their iPhones still know the network. */
 internal const val LEGACY_WIFI_P2P_SSID_PREFIX = "DIRECT-xcertplay"
+internal const val CARPLAY_ACCESSORY_NAME = "Binnacle"
+internal const val LEGACY_CARPLAY_ACCESSORY_NAME = "xcertplay"
 private const val MFI_CERTIFICATE_SSID_SUFFIX_LENGTH = 4
 private const val MFI_CERTIFICATE_PASSPHRASE_LENGTH = 8
 private const val HEX_DIGITS = "0123456789abcdef"

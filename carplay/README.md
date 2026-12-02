@@ -95,8 +95,9 @@
 >   the app's private storage) instead of 8 hex digits derived from the MFi certificate; the iPhone
 >   gets it over iAP2 each session as before, and the network name is unchanged
 > - New installs name the CarPlay Wi-Fi Direct network `DIRECT-Binnacle-xxxx` (the same 4 hex
->   digits from the MFi certificate) instead of `DIRECT-xcertplayxxxx`; an install set up by an
->   earlier build (a saved passphrase, or updated in place) keeps the old name, so its iPhone still
+>   digits from the MFi certificate) instead of `DIRECT-xcertplayxxxx`, and the car shows as
+>   "Binnacle" instead of "xcertplay" in the iPhone's CarPlay settings; an install set up by an
+>   earlier build (a saved passphrase, or updated in place) keeps the old names, so its iPhone still
 >   knows the network. The choice is saved once; to undo, revert this change and clear the CarPlay
 >   app's data (the iPhone then just joins the name it is told next session)
 > - At most 8 saved AirPlay pairings (oldest dropped), since pair-setup uses a fixed PIN

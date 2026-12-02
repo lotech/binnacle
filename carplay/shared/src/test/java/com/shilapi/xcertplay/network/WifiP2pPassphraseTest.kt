@@ -33,7 +33,7 @@ class WifiP2pPassphraseTest {
     }
 
     @Test fun newInstallGetsBinnacleName() {
-        assertEquals("DIRECT-Binnacle-", wifiP2pSsidPrefix(null, setUpByEarlierBuild = false))
+        assertEquals("DIRECT-Binnacle-", wifiP2pSsidPrefix(null) { false })
         val ssid = mfiCertificateWifiP2pCredentials(byteArrayOf(1, 2, 3), WIFI_P2P_SSID_PREFIX).ssid
         assertTrue(ssid.matches(Regex("DIRECT-Binnacle-[0-9a-f]{4}")))
         assertEquals(
@@ -43,13 +43,13 @@ class WifiP2pPassphraseTest {
     }
 
     @Test fun existingInstallKeepsXcertplayName() {
-        assertEquals("DIRECT-xcertplay", wifiP2pSsidPrefix(null, setUpByEarlierBuild = true))
+        assertEquals("DIRECT-xcertplay", wifiP2pSsidPrefix(null) { true })
     }
 
     @Test fun savedChoiceNeverChanges() {
-        assertEquals("DIRECT-xcertplay", wifiP2pSsidPrefix("DIRECT-xcertplay", setUpByEarlierBuild = false))
-        assertEquals("DIRECT-Binnacle-", wifiP2pSsidPrefix("DIRECT-Binnacle-", setUpByEarlierBuild = true))
-        assertEquals("DIRECT-Binnacle-", wifiP2pSsidPrefix("something else", setUpByEarlierBuild = false))
+        assertEquals("DIRECT-xcertplay", wifiP2pSsidPrefix("DIRECT-xcertplay") { false })
+        assertEquals("DIRECT-Binnacle-", wifiP2pSsidPrefix("DIRECT-Binnacle-") { true })
+        assertEquals("DIRECT-Binnacle-", wifiP2pSsidPrefix("something else") { false })
     }
 
     @Test fun namesAreValidWifiDirectGroupNames() {
@@ -58,5 +58,15 @@ class WifiP2pPassphraseTest {
             assertTrue(ssid, ssid.matches(Regex("DIRECT-[A-Za-z0-9]{2}.*")))
             assertTrue(ssid, ssid.toByteArray().size <= 32)
         }
+    }
+
+    @Test fun carPlayNamesMatchTheWifiNames() {
+        assertEquals("Binnacle", CARPLAY_ACCESSORY_NAME)
+        assertEquals("xcertplay", LEGACY_CARPLAY_ACCESSORY_NAME)
+    }
+
+    @Test fun earlierBuildCheckSkippedOnceSaved() {
+        // the saved choice wins without asking the package manager again
+        assertEquals("DIRECT-Binnacle-", wifiP2pSsidPrefix("DIRECT-Binnacle-") { error("not asked") })
     }
 }
