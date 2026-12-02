@@ -1,7 +1,8 @@
 #!/bin/bash
 # ABSOLUTE RULE: this app never sends anything to the CAN bus or the MCU. It only receives.
 # Dash-local writes (a setting or property on the unit itself) are allowed only when the owner has
-# approved that exact change, and only as a pinned LocalShell command below (CLAUDE.md).
+# approved that exact change, and only as a pinned LocalShell command below (CLAUDE.md), or the one
+# pinned Android API exception in 6c (BluetoothName).
 # This guard runs before every build (build.sh) and fails it if the source could write to the car.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -275,6 +276,21 @@ grep -qxF '    private static String target(Context c, boolean carplay) {' "$U" 
     && grep -qxF '        return carplay ? CARPLAY_PACKAGE : c.getPackageName();' "$U" || bad "Updater's target() changed"
 [ "$(grep -c 'createSession(' "$U")" = 1 ] || bad "Updater may create exactly one install session"
 grep -nE '\.uninstall\(|setInstallerPackageName|setInstallReason|setGrantedRuntimePermissions|setWhitelistedRestrictedPermissions' "$U" && bad "Updater may only install this app (above)"
+
+# 6c. BluetoothName (owner OK 2 Dec): the only Bluetooth use. It reads the dash's Bluetooth name and
+#     whether the radio is on, and renames it between the two fixed names, nothing else (no enable,
+#     disable, scan, pair, connect or profile). check_bytecode.sh pins the same calls.
+B=src/app/binnacle/BluetoothName.java
+for f in $(grep -rlE 'android\.bluetooth|Bluetooth(Adapter|Manager|Device|Gatt|Socket|Profile|LeScanner|LeAdvertiser)' src); do
+  [ "$f" = "$B" ] || bad "Bluetooth used outside BluetoothName: $f"
+done
+grep -qxF '    static final String FACTORY = "A007";' "$B" && grep -qxF '    static final String NAME = "CarPlay";' "$B" || bad "BluetoothName's names changed"
+[ "$(grep -c 'setName(' "$B")" = 1 ] && grep -qxF '        if (!a.setName(to)) throw new IllegalStateException("Android refused the name");' "$B" \
+    && grep -qxF '        String to = on ? NAME : FACTORY;' "$B" \
+    && grep -qxF '        if (!FACTORY.equals(now) && !NAME.equals(now)) throw new IllegalStateException("Bluetooth has another name");' "$B" \
+    && [ "$(grep -cE '(^|[^A-Za-z0-9_.])(to|now|FACTORY|NAME) *[-+]?= ' "$B")" = 4 ] \
+    || bad "BluetoothName may only rename between FACTORY and NAME, and only from one of them"
+grep -nE '\.(enable|disable|setScanMode|startDiscovery|cancelDiscovery|getProfileProxy|listenUsing[A-Za-z]*|getRemoteDevice|getBondedDevices|getBluetoothLe[A-Za-z]*|startLeScan|factoryReset)\(' "$B" && bad "BluetoothName may only read and rename (above)"
 
 [ $fail -eq 0 ] && echo "check_readonly: OK (receive-only: IMcuService register/unregister only)"
 exit $fail

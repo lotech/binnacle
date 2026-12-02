@@ -812,6 +812,7 @@ public class HubActivity extends Activity {
                                         boolean failed = false, adbOn = false;
                                         try { if (camera) UnitSetup.set(UnitSetup.Change.STOCK_CAMERA, false); } catch (Exception e) { failed = true; }
                                         try { UnitSetup.set(UnitSetup.Change.STOCK_TOASTS, false); } catch (Exception ignored) { }
+                                        try { UnitSetup.set(UnitSetup.Change.BT_NAME, false); } catch (Exception ignored) { }
                                         // without Binnacle nothing keeps ADB off the Wi-Fi: lock it at the next restart (audit #1).
                                         // No answer at all means ADB isn't on, so nothing is kept on either.
                                         try { UnitSetup.set(UnitSetup.Change.ADB_KEEP, false); }
@@ -1262,7 +1263,8 @@ public class HubActivity extends Activity {
             row.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             final TextView b = chip(on ? "On" : "Off");
             b.setSelected(on);
-            b.setEnabled(st.reachable && !ch.blocked(st));
+            // BT_NAME needs no shell (on == null), so it works without the unit's ADB too
+            b.setEnabled((st.reachable || ch.on == null) && !ch.blocked(st));
             b.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     final boolean want = !b.isSelected();

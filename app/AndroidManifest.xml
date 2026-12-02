@@ -30,6 +30,10 @@
     <!-- Only for Advanced → Updates (Updater): hands this project's own release APK to Android's
          installer, which asks before installing and only accepts the same app signed with the same key. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Only for Unit setup's Bluetooth name (BluetoothName): reads the dash's Bluetooth name and renames
+         it between "A007" and "CarPlay". Never turns Bluetooth on or off, scans, pairs or connects. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
 
     <application
         android:name=".DashApp"
