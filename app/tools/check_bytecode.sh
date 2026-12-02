@@ -289,7 +289,7 @@ refs '^android/bluetooth/' | awk -F'\t' '$4 !~ /^android\/bluetooth\/BluetoothAd
 [ "$(refs '^android/bluetooth/BluetoothAdapter\.setName$' | wc -l | tr -d ' ')" = 1 ] || bad "exactly one Bluetooth rename allowed (BluetoothName.set)"
 only_method '^android/bluetooth/BluetoothAdapter\.setName$' 'app/binnacle/BluetoothName' 'set'
 got=$(refs '^String:' | awk -F'\t' '$1 == "app/binnacle/BluetoothName" { print $4 }' | sort -u | tr '\n' '|')
-[ "$got" = "String:A007|String:Android Bluetooth is off|String:Android refused the name|String:Bluetooth has another name|String:CarPlay|" ] \
+[ "$got" = "String:A007|String:Android Bluetooth is off|String:Android kept the old name|String:Android refused the name|String:Bluetooth has another name|String:CarPlay|" ] \
     || bad "BluetoothName's strings changed: $got"
 
 # 8. No string anywhere that names a car-write path, even if nothing calls it yet.
