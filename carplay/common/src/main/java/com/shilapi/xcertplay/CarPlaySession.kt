@@ -24,6 +24,7 @@ import com.shilapi.xcertplay.media.AndroidMediaSink
 import com.shilapi.xcertplay.media.CarPlayTouchMapper
 import com.shilapi.xcertplay.media.MediaMetricsMonitor
 import com.shilapi.xcertplay.network.CarPlayVpnService
+import com.shilapi.xcertplay.network.carPlayAccessoryName
 import com.shilapi.xcertplay.orchestration.CarPlayController
 import com.shilapi.xcertplay.orchestration.CarPlayStatus
 import com.shilapi.xcertplay.orchestration.MfiTarget
@@ -171,6 +172,9 @@ internal object CarPlaySession {
     fun init(context: Context) {
         if (::app.isInitialized) return
         app = context.applicationContext
+        // pick this install's names (Binnacle or xcertplay) at first start, before Android can
+        // update a fresh install and make it look like an old one (carPlayAccessoryName)
+        carPlayAccessoryName(app)
         nightMode = isDarkMode(app.resources.configuration.uiMode)
         val baseDirectory = app.getExternalFilesDir(null) ?: app.filesDir
         val logFile = File(File(baseDirectory, "logs"), "xcertplay.log")
