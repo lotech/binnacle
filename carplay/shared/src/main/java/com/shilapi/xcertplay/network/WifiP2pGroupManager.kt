@@ -31,7 +31,10 @@ internal data class WifiP2pCredentials(
     val passphrase: String,
 )
 
-internal fun mfiCertificateWifiP2pCredentials(certificate: ByteArray): WifiP2pCredentials {
+internal fun mfiCertificateWifiP2pCredentials(
+    certificate: ByteArray,
+    ssidPrefix: String = LEGACY_WIFI_P2P_SSID_PREFIX,
+): WifiP2pCredentials {
     require(certificate.isNotEmpty()) { "MFi certificate must not be empty" }
     val digest = MessageDigest.getInstance("SHA-1").digest(certificate)
     val digestHex = buildString(digest.size * 2) {
@@ -42,27 +45,45 @@ internal fun mfiCertificateWifiP2pCredentials(certificate: ByteArray): WifiP2pCr
         }
     }
     return WifiP2pCredentials(
-        ssid = WIFI_P2P_SSID_PREFIX + digestHex.take(MFI_CERTIFICATE_SSID_SUFFIX_LENGTH),
+        ssid = ssidPrefix + digestHex.take(MFI_CERTIFICATE_SSID_SUFFIX_LENGTH),
         passphrase = digestHex.takeLast(MFI_CERTIFICATE_PASSPHRASE_LENGTH),
     )
 }
 
 /**
- * The group's credentials: the SSID still comes from the MFi certificate (stable, so the phone
- * recognises the network), but the passphrase is random, made once per install and kept in this
- * app's private storage. It used to be the last 8 hex digits of the certificate's SHA-1: 32 bits,
- * the same for ever, and the certificate is handed to anyone who asks at /auth-setup. The iPhone
- * is told the passphrase over iAP2 each session, so it doesn't need to be derivable.
+ * The group's credentials. The SSID ends in 4 hex digits from the MFi certificate (stable, so the
+ * phone recognises the network) and the passphrase is random, made once per install and kept in
+ * this app's private storage. It used to be the last 8 hex digits of the certificate's SHA-1: 32
+ * bits, the same for ever, and the certificate is handed to anyone who asks at /auth-setup. The
+ * iPhone is told the SSID and passphrase over iAP2 each session, so neither needs to be derivable.
+ *
+ * New installs are named "DIRECT-Binnacle-xxxx" (owner, 2 Dec 2026). An install that already has
+ * a passphrase saved was set up by an earlier build and keeps "DIRECT-xcertplayxxxx", so its
+ * iPhone sees the network it already knows. The choice is saved the first time and never changes.
  */
 internal fun wifiP2pCredentials(context: Context, certificate: ByteArray): WifiP2pCredentials =
-    mfiCertificateWifiP2pCredentials(certificate).copy(passphrase = storedWifiP2pPassphrase(context))
+    synchronized(WIFI_P2P_PREFS_LOCK) {
+        val prefs = context.applicationContext.getSharedPreferences(WIFI_P2P_PREFS, Context.MODE_PRIVATE)
+        val stored = prefs.getString(WIFI_P2P_SSID_PREFIX_KEY, null)
+        val prefix = wifiP2pSsidPrefix(stored, prefs.contains(WIFI_P2P_PASSPHRASE_KEY))
+        val editor = prefs.edit()
+        if (prefix != stored) editor.putString(WIFI_P2P_SSID_PREFIX_KEY, prefix)
+        val passphrase = prefs.getString(WIFI_P2P_PASSPHRASE_KEY, null)?.takeIf(::isValidWifiP2pPassphrase)
+            ?: randomWifiP2pPassphrase(SecureRandom()).also { editor.putString(WIFI_P2P_PASSPHRASE_KEY, it) }
+        editor.commit()
+        mfiCertificateWifiP2pCredentials(certificate, prefix).copy(passphrase = passphrase)
+    }
 
-private fun storedWifiP2pPassphrase(context: Context): String = synchronized(PASSPHRASE_LOCK) {
-    val prefs = context.applicationContext.getSharedPreferences(WIFI_P2P_PREFS, Context.MODE_PRIVATE)
-    prefs.getString(WIFI_P2P_PASSPHRASE_KEY, null)?.takeIf(::isValidWifiP2pPassphrase)
-        ?: randomWifiP2pPassphrase(SecureRandom()).also {
-            prefs.edit().putString(WIFI_P2P_PASSPHRASE_KEY, it).commit()
-        }
+/**
+ * The SSID prefix to use: the one saved before if it is one of ours, otherwise the old xcertplay
+ * name for an install that already has a passphrase (set up by an earlier build), or the Binnacle
+ * name for a new one. Android only accepts a group name that starts with "DIRECT-" and two letters
+ * or digits; both prefixes do.
+ */
+internal fun wifiP2pSsidPrefix(storedPrefix: String?, hasSavedPassphrase: Boolean): String = when {
+    storedPrefix == LEGACY_WIFI_P2P_SSID_PREFIX || storedPrefix == WIFI_P2P_SSID_PREFIX -> storedPrefix
+    hasSavedPassphrase -> LEGACY_WIFI_P2P_SSID_PREFIX
+    else -> WIFI_P2P_SSID_PREFIX
 }
 
 /** [WIFI_P2P_PASSPHRASE_LENGTH] letters and digits (no look-alikes): about 117 bits. */
@@ -74,7 +95,7 @@ internal fun randomWifiP2pPassphrase(random: SecureRandom): String =
 internal fun isValidWifiP2pPassphrase(value: String): Boolean =
     value.length == WIFI_P2P_PASSPHRASE_LENGTH && value.all { it in PASSPHRASE_ALPHABET }
 
-private val PASSPHRASE_LOCK = Any()
+private val WIFI_P2P_PREFS_LOCK = Any()
 
 /**
  * Creates a temporary 5 GHz Wi-Fi Direct group owner that can also be joined as a legacy AP.
@@ -608,12 +629,16 @@ class WifiP2pGroupManager(
     }
 }
 
-private const val WIFI_P2P_SSID_PREFIX = "DIRECT-xcertplay"
+/** New installs (owner, 2 Dec 2026). */
+internal const val WIFI_P2P_SSID_PREFIX = "DIRECT-Binnacle-"
+/** Installs set up before 1.4.17 keep this one, so their iPhones still know the network. */
+internal const val LEGACY_WIFI_P2P_SSID_PREFIX = "DIRECT-xcertplay"
 private const val MFI_CERTIFICATE_SSID_SUFFIX_LENGTH = 4
 private const val MFI_CERTIFICATE_PASSPHRASE_LENGTH = 8
 private const val HEX_DIGITS = "0123456789abcdef"
 private const val WIFI_P2P_PREFS = "xcertplay_wifi_p2p"
 private const val WIFI_P2P_PASSPHRASE_KEY = "passphrase"
+private const val WIFI_P2P_SSID_PREFIX_KEY = "ssid_prefix"
 private const val WIFI_P2P_PASSPHRASE_LENGTH = 20
 private const val PASSPHRASE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
 
