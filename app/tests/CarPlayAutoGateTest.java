@@ -21,6 +21,8 @@ public class CarPlayAutoGateTest {
         check("boot only", CarState.someoneAtCar(0x08, p), false);
         check("frunk only", CarState.someoneAtCar(0x04, p), false);
         check("boot and driver's door", CarState.someoneAtCar(0x88, p), true);
+        check("boot and frunk", CarState.someoneAtCar(0x0C, p), false);
+        check("unlisted bit counts as a door", CarState.someoneAtCar(0x01, p), true);
         check("Drive", CarState.someoneAtCar(0, CarState.GEAR_D), true);
         check("Reverse", CarState.someoneAtCar(0, CarState.GEAR_R), true);
         check("Neutral", CarState.someoneAtCar(0, CarState.GEAR_N), false);

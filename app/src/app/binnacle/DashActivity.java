@@ -682,7 +682,6 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
 
     @Override public void onCarChanged(int code) {
         if (code == DashApp.THEME_CHANGED) { recreate(); return; }   // every view rebuilds its paints in the new colours
-        if (code == 11 || code == 15 || code == -1) carplayAuto.onCar(app.car.someoneAtCar());   // gear, doors, or all
         switch (code) {
             case 10:
                 followFrontCam();                  // speed: close the camera once past CAMERA_OFF_KMH

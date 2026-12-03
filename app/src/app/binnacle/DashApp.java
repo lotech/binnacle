@@ -137,6 +137,13 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
             // the car waking: catch a Home or permission change before the first Drive
             @Override public void onReceive(android.content.Context c, android.content.Intent i) { stockCameraFallback(); }
         }, new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_ON));
+        registerReceiver(new android.content.BroadcastReceiver() {
+            // the car sleeping (screen off in Park): CarPlay auto-connect waits for someone at the car again.
+            // Here, not in the dash screen, so it holds whether or not the dash exists then.
+            @Override public void onReceive(android.content.Context c, android.content.Intent i) {
+                if (!car.moving() && car.speedKmh() < 1) CarPlayAuto.carSleeps();
+            }
+        }, new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF));
         watchLogger();
         new Thread(new Runnable() {
             @Override public void run() { CarPacks.removeLegacy(DashApp.this); }
@@ -457,6 +464,7 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
                 }
             }
             if (code == 16) onFrontCam(car.frontCamRequest);
+            if ((code == 11 || code == 15) && !demo) CarPlayAuto.seeCar(car.someoneAtCar());   // someone at the car
             if (stockFallbackOpen && !lastFrontCam && !demo
                     && (car.speedKmh() > CAMERA_OFF_KMH || car.gear == CarState.GEAR_P)) closeStockFallback();
             if (!demo) Updater.Status.gear(this, car.gear == CarState.GEAR_P);   // opens a held install screen in Park
