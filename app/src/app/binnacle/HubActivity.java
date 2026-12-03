@@ -816,20 +816,29 @@ public class HubActivity extends Activity {
                                 final boolean camera = stockCameraDisabled();
                                 new Thread(new Runnable() {
                                     @Override public void run() {
-                                        boolean failed = false, adbOn = false;
+                                        boolean failed = false, adbOn = false, btOff = false;
                                         try { if (camera) UnitSetup.set(UnitSetup.Change.STOCK_CAMERA, false); } catch (Exception e) { failed = true; }
                                         try { UnitSetup.set(UnitSetup.Change.STOCK_TOASTS, false); } catch (Exception ignored) { }
                                         try { UnitSetup.set(UnitSetup.Change.BT_NAME, false); } catch (Exception ignored) { }
                                         // the stock Bluetooth back for ZLink (after the next restart)
-                                        try { if (UnitSetup.stockBtOff()) UnitSetup.set(UnitSetup.Change.STOCK_BT, false); } catch (Exception ignored) { }
+                                        try { UnitSetup.restoreStockBt(); } catch (Exception e) { btOff = true; }
                                         // without Binnacle nothing keeps ADB off the Wi-Fi: lock it at the next restart (audit #1).
                                         // No answer at all means ADB isn't on, so nothing is kept on either.
                                         try { UnitSetup.set(UnitSetup.Change.ADB_KEEP, false); }
                                         catch (java.net.ConnectException e) { /* ADB off already */ }
                                         catch (Exception e) { adbOn = UnitSetup.adbKept(); }   // no root: usually never kept
-                                        final boolean cameraOff = failed, adbStaysOn = adbOn;
+                                        final boolean cameraOff = failed, adbStaysOn = adbOn, stockBtOff = btOff;
                                         runOnUiThread(new Runnable() {
                                             @Override public void run() {
+                                                if (stockBtOff && !cameraOff && !adbStaysOn) {
+                                                    // ZLink can't connect without it, and nothing in the stock dash turns it back on
+                                                    BinnacleDialog.show(HubActivity.this, "Stock Bluetooth still off",
+                                                            "ZLink can't connect without it. Fix: docs/UNIT-CHANGES.md.",
+                                                            new String[]{"Cancel", "Remove anyway"}, true, new BinnacleDialog.Choice() {
+                                                                @Override public void chosen(int i) { if (i == 1) uninstall(); }
+                                                            });
+                                                    return;
+                                                }
                                                 if (!cameraOff && !adbStaysOn) { uninstall(); return; }
                                                 // without Binnacle the camera wouldn't open on Drive at all (Codex), and
                                                 // ADB kept on would be open to the Wi-Fi after every restart (Codex)

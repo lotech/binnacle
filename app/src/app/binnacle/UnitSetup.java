@@ -107,9 +107,12 @@ final class UnitSetup {
         /** Only offered where it makes sense: the CarPlay ones with Binnacle's CarPlay installed. */
         boolean applies(Context c) {
             switch (this) {
-                // STOCK_BT sets the same property as ANDROID_BT (1 instead of 2), so it turns Android
-                // Bluetooth on as well; setup's one button applies ANDROID_BT first, then this
-                case ANDROID_BT: case STOCK_BT: case BT_VOLUME_FIX: case CARPLAY_CALLS: return installed(c, XCERTPLAY);
+                case ANDROID_BT: case BT_VOLUME_FIX: case CARPLAY_CALLS: return installed(c, XCERTPLAY);
+                // ZLink needs the stock module: offered only once Binnacle's CarPlay has shown CarPlay
+                // on this unit (owner, 3 Dec), or while it is off, so it can be turned back on. It sets
+                // the same property as ANDROID_BT (1 instead of 2), so it turns Android Bluetooth on as
+                // well; setup's one button applies ANDROID_BT first, then this
+                case STOCK_BT: return installed(c, XCERTPLAY) && (carPlaySeen(c) || stockBtWasOff);
                 // only once Android Bluetooth is on (ANDROID_BT, after a restart) and still has the
                 // factory name (or ours): a name the owner chose by hand is left alone
                 case BT_NAME: return installed(c, XCERTPLAY) && btNameOffered;
@@ -135,6 +138,21 @@ final class UnitSetup {
 
     /** BluetoothName.applies() as of the last read(): it asks Android Bluetooth, which read() does off the main thread. */
     private static volatile boolean btNameOffered;
+
+    /** STOCK_BT was on at the last read(), so its switch stays offered (to turn it back on). */
+    private static volatile boolean stockBtWasOff;
+
+    /** Set once Binnacle's CarPlay has streamed on this unit (DashActivity): it works here without ZLink. */
+    static final String CARPLAY_SEEN_KEY = "carplay_seen";
+
+    static boolean carPlaySeen(Context c) {
+        return DashApp.get(c).prefs().getBoolean(CARPLAY_SEEN_KEY, false);
+    }
+
+    static void carPlayStreamed(Context c) {
+        android.content.SharedPreferences p = DashApp.get(c).prefs();
+        if (!p.getBoolean(CARPLAY_SEEN_KEY, false)) p.edit().putBoolean(CARPLAY_SEEN_KEY, true).apply();
+    }
 
     /** What is in place now. */
     static final class Status {
@@ -186,6 +204,7 @@ final class UnitSetup {
             boolean androidOnly = out.contains("bt=1 ");
             s.on.put(Change.ANDROID_BT, out.contains("bt=2 ") || androidOnly);
             s.on.put(Change.STOCK_BT, androidOnly);
+            stockBtWasOff = androidOnly;
             s.on.put(Change.BT_VOLUME_FIX, out.contains("absvol=true"));
             s.on.put(Change.STOCK_TOASTS, out.contains("TOAST_WINDOW: ignore"));
         } catch (ConnectException e) {
@@ -208,23 +227,27 @@ final class UnitSetup {
     }
 
     /**
+     * For Remove Binnacle: turns the stock Bluetooth module back on (Restore ZLink) if STOCK_BT
+     * turned it off, and only then (on a unit without Android Bluetooth, the value 2 would turn
+     * that on as well). No answer at all means ADB is off, so Binnacle never turned it off.
+     * Throws if it is (or may still be) off afterwards.
+     */
+    static void restoreStockBt() throws Exception {
+        String out;
+        try {
+            LocalShell.Command cmd = LocalShell.Command.UNIT_STATUS;
+            out = LocalShell.run(cmd);
+        } catch (ConnectException e) {
+            return;
+        }
+        if (out.contains("bt=1 ")) set(Change.STOCK_BT, false);
+    }
+
+    /**
      * ADB is set to come back on after a restart (persist.adb.tcp.port 5555). For Remove Binnacle,
      * after turning that off failed: without root it can't be turned off, but it usually was never
      * on either. True also if this couldn't be read, to be safe.
      */
-    /**
-     * The stock Bluetooth module is off (STOCK_BT on). For Remove Binnacle, which turns it back on
-     * (Restore ZLink) only then: on a unit without Android Bluetooth that would turn it on as well.
-     */
-    static boolean stockBtOff() {
-        try {
-            LocalShell.Command cmd = LocalShell.Command.UNIT_STATUS;
-            return LocalShell.run(cmd).contains("bt=1 ");
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
     static boolean adbKept() {
         try {
             LocalShell.Command cmd = LocalShell.Command.UNIT_STATUS;
