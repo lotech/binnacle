@@ -19,3 +19,4 @@ java -cp "$OUT:$JAR" app.binnacle.GpsMotionTest
 java -cp "$OUT:$JAR" app.binnacle.RouteTest
 java -cp "$OUT:$JAR" app.binnacle.CarPlayStageTest
 java -cp "$OUT:$JAR" app.binnacle.CarSpeedTest
+java -cp "$OUT:$JAR" app.binnacle.CarPlayAutoGateTest

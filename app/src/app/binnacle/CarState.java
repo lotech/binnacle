@@ -222,6 +222,20 @@ public final class CarState {
 
     public boolean moving() { return gear == GEAR_D || gear == GEAR_R; }
 
+    /** doorval bits of the boot and frunk; every other open bit is taken to be a door (as doorsText does). */
+    static final int BOOT_FRUNK = 0x0C;
+
+    /**
+     * Someone is at or in the car: a door other than the boot or frunk is open, or it is in Drive or Reverse. The car also
+     * wakes by itself while parked (about every 30 min on the owner's car, 3 Dec 2026) with every
+     * door shut; the brake pedal isn't in the feed, so this is the dash's sign that it's in use.
+     */
+    static boolean someoneAtCar(int doors, int gear) {
+        return (doors > 0 && (doors & ~BOOT_FRUNK) != 0) || gear == GEAR_D || gear == GEAR_R;
+    }
+
+    public boolean someoneAtCar() { return someoneAtCar(doors, gear); }
+
     public char gearChar() {
         switch (gear) {
             case GEAR_P: return 'P';
