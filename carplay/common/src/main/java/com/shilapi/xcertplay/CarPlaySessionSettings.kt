@@ -267,7 +267,7 @@ internal data class CarPlaySessionSettings(
                 callEchoStrength = AirPlayPersistence.loadCallEchoStrength(context),
                 callEchoThreshold = AirPlayPersistence.loadCallEchoThreshold(context),
                 debugLogsEnabled = AirPlayPersistence.loadDebugLogsEnabled(context),
-                accessoryName = carPlayAccessoryName(context),
+                accessoryName = carPlayAccessoryName(context, followDash = true),
                 audioPacketCaptureEnabled = AirPlayPersistence.loadAudioPacketCaptureEnabled(context),
                 manufacturer = AirPlayPersistence.loadManufacturer(context),
                 model = AirPlayPersistence.loadModel(context),

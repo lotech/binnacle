@@ -1219,7 +1219,7 @@ public class HubActivity extends Activity {
 
     /** After Name devices naturally: an iPhone set up with the old CarPlay names needs to connect again. */
     private void namesChanged() {
-        BinnacleDialog.show(this, "Connect the iPhone again",
+        BinnacleDialog.show(this, "Dash renamed",
                 "If CarPlay doesn't connect, forget the car in the iPhone's CarPlay settings and connect again.",
                 new String[]{"OK"}, true, new BinnacleDialog.Choice() {
                     @Override public void chosen(int index) { }

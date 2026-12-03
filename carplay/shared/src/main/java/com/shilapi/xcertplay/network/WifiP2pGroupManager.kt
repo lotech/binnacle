@@ -62,7 +62,8 @@ internal fun mfiCertificateWifiP2pCredentials(
  * earlier build keeps "DIRECT-xcertplayxxxx", so its iPhone sees the network it already knows:
  * one with a passphrase saved (every wireless session since 0.9 saves one), or one that Android
  * has updated in place (covers a jump straight from a build before 0.9). The choice is saved the
- * first time and never changes; clearing the CarPlay app's data makes it again.
+ * first time; after that only the dash's Bluetooth name moves it, at a session start
+ * ([carPlayAccessoryName]), so this reads the saved choice. Clearing the CarPlay app's data makes it again.
  */
 internal fun wifiP2pCredentials(context: Context, certificate: ByteArray): WifiP2pCredentials =
     synchronized(WIFI_P2P_PREFS_LOCK) {
@@ -80,19 +81,21 @@ internal fun wifiP2pCredentials(context: Context, certificate: ByteArray): WifiP
  * identification and AirPlay names): "Binnacle" on new installs, "xcertplay" on installs set up
  * by an earlier build, decided together with the Wi-Fi name by [usesBinnacleNames].
  */
-fun carPlayAccessoryName(context: Context): String = accessoryNameFor(usesBinnacleNames(context))
+fun carPlayAccessoryName(context: Context, followDash: Boolean = false): String =
+    accessoryNameFor(usesBinnacleNames(context, followDash))
 
 internal fun accessoryNameFor(binnacleNames: Boolean): String =
     if (binnacleNames) CARPLAY_ACCESSORY_NAME else LEGACY_CARPLAY_ACCESSORY_NAME
 
 /**
  * Whether this install uses the Binnacle names (Wi-Fi Direct network and CarPlay car name).
- * Decided the first time it is asked (at the app's first start, CarPlaySession.init) and saved,
- * so it never changes: an install that already has
- * a passphrase saved or that Android updated in place was set up by an earlier build and keeps the
- * xcertplay names its iPhone knows. Saved as the SSID prefix (`ssid_prefix`).
+ * Decided the first time it is asked (at the app's first start, CarPlaySession.init) and saved:
+ * an install that already has a passphrase saved or that Android updated in place was set up by
+ * an earlier build and keeps the xcertplay names its iPhone knows. Saved as the SSID prefix
+ * (`ssid_prefix`). With [followDash] (only when a session's settings load, so the car name and the
+ * Wi-Fi name of one session always match) it then follows the dash's Bluetooth name.
  */
-internal fun usesBinnacleNames(context: Context): Boolean = synchronized(WIFI_P2P_PREFS_LOCK) {
+internal fun usesBinnacleNames(context: Context, followDash: Boolean = false): Boolean = synchronized(WIFI_P2P_PREFS_LOCK) {
     val app = context.applicationContext
     val prefs = app.getSharedPreferences(WIFI_P2P_PREFS, Context.MODE_PRIVATE)
     val stored = prefs.getString(WIFI_P2P_SSID_PREFIX_KEY, null)
@@ -104,7 +107,7 @@ internal fun usesBinnacleNames(context: Context): Boolean = synchronized(WIFI_P2
     // "A007" and "CarPlay": follow it, so one switch moves an earlier install to the Binnacle names
     // and back (owner, 3 Dec)
     val followed = prefs.getBoolean(NAMES_FOLLOW_BLUETOOTH_KEY, false)
-    val follow = namesFollowingBluetooth(prefix, followed, dashBluetoothName())
+    val follow = if (followDash) namesFollowingBluetooth(prefix, followed, dashBluetoothName(app)) else null
     val newPrefix = follow?.first ?: prefix
     val edit = prefs.edit()
     var changed = false
@@ -115,8 +118,12 @@ internal fun usesBinnacleNames(context: Context): Boolean = synchronized(WIFI_P2
     newPrefix == WIFI_P2P_SSID_PREFIX
 }
 
-/** Android Bluetooth's name, or null if it is off or can't be read. */
-private fun dashBluetoothName(): String? = runCatching {
+/**
+ * Android Bluetooth's name, or null if it is off, can't be read or the Binnacle dash isn't
+ * installed (only its Unit setup sets these names; one a user typed by hand is left alone).
+ */
+private fun dashBluetoothName(context: Context): String? = runCatching {
+    context.packageManager.getPackageInfo(BINNACLE_DASH_PACKAGE, 0)
     BluetoothAdapter.getDefaultAdapter()?.takeIf { it.isEnabled }?.name
 }.getOrNull()
 
@@ -702,6 +709,7 @@ internal const val CARPLAY_ACCESSORY_NAME = "Binnacle"
 internal const val DASH_BLUETOOTH_NAME = "CarPlay"
 internal const val DASH_BLUETOOTH_FACTORY_NAME = "A007"
 internal const val NAMES_FOLLOW_BLUETOOTH_KEY = "names_follow_bluetooth"
+private const val BINNACLE_DASH_PACKAGE = "app.binnacle"
 internal const val LEGACY_CARPLAY_ACCESSORY_NAME = "xcertplay"
 private const val MFI_CERTIFICATE_SSID_SUFFIX_LENGTH = 4
 private const val MFI_CERTIFICATE_PASSPHRASE_LENGTH = 8
