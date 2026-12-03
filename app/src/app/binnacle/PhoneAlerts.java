@@ -348,10 +348,14 @@ final class PhoneAlerts {
         wanted.poll();
         final int uid = asking;
         main.postDelayed(new Runnable() {
+            private boolean waited;
             @Override public void run() {
                 if (asking != uid) return;
-                asking = -1;           // no answer: skip it
-                if (gatt != null) fetchNext(gatt);
+                // A slow answer: give it once more, since asking for the next one now would take
+                // the rest of this answer for the start of that one (Codex, #197). Still nothing:
+                // start the link over, which starts the iPhone's answers afresh.
+                if (!waited) { waited = true; main.postDelayed(this, ANSWER_MS); return; }
+                dropLink();
             }
         }, ANSWER_MS);
     }

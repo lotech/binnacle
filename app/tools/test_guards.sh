@@ -172,7 +172,7 @@ edit "PhoneAlerts: a second Control Point write" PhoneAlerts.java 's|        if 
 edit "PhoneAlerts: pairs with the phone"    PhoneAlerts.java 's|        gatt = d.connectGatt(context, false, linkEvents, BluetoothDevice.TRANSPORT_LE);|        d.createBond();\n        gatt = d.connectGatt(context, false, linkEvents, BluetoothDevice.TRANSPORT_LE);|'
 edit "PhoneAlerts: serves a GATT service"   PhoneAlerts.java 's|            if (server == null) server = m.openGattServer(context, serverEvents);|            if (server == null) server = m.openGattServer(context, serverEvents);\n            if (server != null) server.addService(null);|'
 edit "PhoneAlerts: turns Bluetooth on"      PhoneAlerts.java 's|            advertiser = a.getBluetoothLeAdvertiser();|            a.enable();\n            advertiser = a.getBluetoothLeAdvertiser();|'
-edit "PhoneAlerts: logs a notification"     PhoneAlerts.java 's|        sink.onPhoneAlert(a);|        Log.i(TAG, a.message);\n        sink.onPhoneAlert(a);|' any
+edit "PhoneAlerts: logs a notification"     PhoneAlerts.java 's|        if (!askingGone) sink.onPhoneAlert(a);|        Log.i(TAG, a.message);\n        if (!askingGone) sink.onPhoneAlert(a);|' any
 edit "PhoneAlerts: logs beside fixed text"  PhoneAlerts.java 's|                    Log.i(TAG, "iPhone notifications on");|                    Log.i(TAG, "iPhone notifications on"); Log.i(TAG, String.valueOf(asking));|' any
 edit "BluetoothName: inner class enables Bluetooth" BluetoothName.java 's|    static boolean isOn() {|    static final Runnable ON = new Runnable() { public void run() { BluetoothAdapter.getDefaultAdapter().enable(); } };\n\n    static boolean isOn() {|'
 fake_nested() {
