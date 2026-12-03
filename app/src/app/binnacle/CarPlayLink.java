@@ -94,11 +94,20 @@ final class CarPlayLink implements ServiceConnection {
                 } else if (m.what == MSG_NOW_PLAYING) {
                     listener.onNowPlaying(m.arg1 == 1 && m.peekData() != null ? nowPlaying(m.peekData()) : null);
                 } else if (m.what == MSG_ROUTE) {
-                    long metres = m.peekData() != null ? m.peekData().getLong("distance", -1) : -1;
-                    listener.onRoute(m.arg1 == 1 && metres >= 0 ? new Route(metres) : null);
+                    android.os.Bundle d = m.peekData();
+                    long metres = d != null ? d.getLong("distance", -1) : -1;
+                    listener.onRoute(m.arg1 == 1 && metres >= 0 ? new Route(metres, turn(d)) : null);
                 }
             }
         });
+    }
+
+    /** The next turn in a route message (xcertplay API 5), or null when it has none. */
+    private static Route.Turn turn(android.os.Bundle d) {
+        String distance = d.getString("turnDistance");
+        if (distance == null || distance.isEmpty()) return null;
+        return new Route.Turn(distance, d.getString("turnUnits"), d.getInt("turnType", -1),
+                d.getString("turnText"), d.getString("turnRoad"));
     }
 
     /** The cover xcertplay sent last; it sends each cover once, so it is kept here by its id. */

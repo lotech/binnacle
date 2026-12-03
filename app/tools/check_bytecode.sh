@@ -137,7 +137,7 @@ if [ -n "$LINK_CLASS" ]; then
         || bad "CarPlayLink.binderCall changed: review it, then update this guard (got: $ops)"
     printf '%s\n' "$bc" | grep -qE '^ +6: bipush +11$' || bad "CarPlayLink.binderCall must refuse codes above 11"
     # its strings: the one service it binds, the interface token, log text and the keys of the
-    # state / layout / now-playing / route messages it receives, nothing else
+    # state / layout / now-playing / route messages it receives (the route's next turn too), nothing else
     got=$(refs '^String:' | awk -F'\t' '$1 ~ /^app\/binnacle\/CarPlayLink(\$|$)/ { print $4 }' | sort -u)
     expected=$(sort -u <<'EOF'
 String: failed:
@@ -165,6 +165,11 @@ String:playing
 String:position
 String:stage
 String:title
+String:turnDistance
+String:turnRoad
+String:turnText
+String:turnType
+String:turnUnits
 String:video
 EOF
 )

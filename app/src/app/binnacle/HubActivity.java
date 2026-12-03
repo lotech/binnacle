@@ -296,7 +296,10 @@ public class HubActivity extends Activity {
                     // the iPhone's notifications over Bluetooth LE (PhoneAlerts, owner OK 3 Dec): the
                     // iPhone knows the dash from Binnacle's CarPlay pairing, so only offered with it
                     UnitSetup.installed(this, UnitSetup.XCERTPLAY)
-                            ? switchCard("Phone notifications", "Messages and missed calls from the iPhone", PhoneAlerts.KEY, false) : null,
+                            ? switchCard("Phone notifications", "Messages and missed calls from the iPhone", PhoneAlerts.KEY, PhoneAlerts.DEFAULT) : null,
+                    // Apple Maps' next turn over the centre while CarPlay is hidden (owner, 3 Dec)
+                    UnitSetup.installed(this, UnitSetup.XCERTPLAY)
+                            ? switchCard("Next turn", "Apple Maps directions while CarPlay is hidden", Route.NEXT_TURN_KEY, true) : null,
                     actionCard("End CarPlay", null,
                             "End CarPlay", LocalShell.Command.END_CARPLAY)))); break;
             case 2: {

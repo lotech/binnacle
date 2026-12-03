@@ -160,10 +160,12 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
     private PhoneAlerts phoneAlerts;
     private PhoneAlert phoneAlert;
     private long phoneAlertUntil;
+    /** The camera is up: a notification waits, its 8 s not started, until it closes (owner, 3 Dec). */
+    private boolean phoneAlertHeld;
 
     private void updatePhoneAlerts() {
         // with Binnacle's CarPlay only (the iPhone knows the dash from its pairing; the switch shows only then)
-        boolean on = prefs.getBoolean(PhoneAlerts.KEY, false) && UnitSetup.installed(this, UnitSetup.XCERTPLAY);
+        boolean on = prefs.getBoolean(PhoneAlerts.KEY, PhoneAlerts.DEFAULT) && UnitSetup.installed(this, UnitSetup.XCERTPLAY);
         if (on && phoneAlerts == null) {
             phoneAlerts = new PhoneAlerts(this, phoneAlertSink);
             phoneAlerts.start();
@@ -177,15 +179,34 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
     private final PhoneAlerts.Sink phoneAlertSink = new PhoneAlerts.Sink() {
         @Override public void onPhoneAlert(PhoneAlert a) {
             phoneAlert = a;
-            phoneAlertUntil = android.os.SystemClock.uptimeMillis() + PHONE_ALERT_MS;
-            main.removeCallbacks(phoneAlertEnd);
-            main.postDelayed(phoneAlertEnd, PHONE_ALERT_MS);
+            startPhoneAlertClock();
             for (Listener l : listeners) l.onCarChanged(PHONE_ALERT_CHANGED);
         }
         @Override public void onPhoneAlertGone(int uid) {
             if (phoneAlert != null && phoneAlert.uid == uid) clearPhoneAlert();   // read on the phone
         }
     };
+
+    /** The banner's 8 s from now, or no end yet while it is held for the camera. */
+    private void startPhoneAlertClock() {
+        main.removeCallbacks(phoneAlertEnd);
+        if (phoneAlertHeld) { phoneAlertUntil = Long.MAX_VALUE; return; }
+        phoneAlertUntil = android.os.SystemClock.uptimeMillis() + PHONE_ALERT_MS;
+        main.postDelayed(phoneAlertEnd, PHONE_ALERT_MS);
+    }
+
+    /**
+     * While the camera is up the banner stays off it, so a notification that comes in then (or
+     * one on show when it opens) waits and gets its full 8 s once the camera closes, unless it
+     * is read on the phone first.
+     */
+    void holdPhoneAlerts(boolean held) {
+        if (held == phoneAlertHeld) return;
+        phoneAlertHeld = held;
+        if (phoneAlert == null) return;
+        startPhoneAlertClock();
+        for (Listener l : listeners) l.onCarChanged(PHONE_ALERT_CHANGED);
+    }
 
     private final Runnable phoneAlertEnd = new Runnable() {
         @Override public void run() { clearPhoneAlert(); }

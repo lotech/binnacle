@@ -98,6 +98,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
                 if (right != null) right.card.setCarPlayCentre(!on && carplayMode == CARPLAY_CENTRE);
                 if (left != null) left.setCentreCovered(on || carplayMode == CARPLAY_CENTRE);
                 if (centre != null) centre.setCameraUp(on);
+                refreshTurn();      // no next-turn card over the camera
                 // the Camera button keeps its highlight while the camera is up (no timeout), so OK
                 // closes it again; once it closes, the highlight times out as usual
                 if (focus == RightPanelView.DOCK_CAMERA) setFocus(focus);
@@ -231,6 +232,23 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         showNowPlaying();
     }
 
+    /** The route CarPlay last sent, or null: its next turn shows over the centre while CarPlay is hidden. */
+    private Route latestRoute;
+
+    /**
+     * The next-turn card (owner, 3 Dec): only while CarPlay isn't on screen (it shows the turn
+     * itself) and the camera isn't up, and with Display → Next turn on. Also checked after every
+     * car update, which is how the switch turned on or off in Settings is noticed.
+     */
+    private void refreshTurn() {
+        if (banner == null) return;
+        boolean dashView = carplayMode == CARPLAY_OFF && !camera.isRunning();
+        banner.setDashView(dashView);      // phone notifications too: only over the dash's own view
+        app.holdPhoneAlerts(camera.isRunning());   // one that comes in under the camera shows after it
+        boolean show = latestRoute != null && dashView && app.prefs().getBoolean(Route.NEXT_TURN_KEY, true);
+        banner.setTurn(show ? latestRoute.turn : null);
+    }
+
     /** End CarPlay tapped while the link was down: disconnect when it comes up before this (uptime ms). */
     private long endWhenLinkedUntil;
     private static final long END_WHEN_LINKED_MS = 30_000;
@@ -241,6 +259,8 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
                 carplayConnected = false;
                 forgetNowPlaying();
                 right.setRoute(null);
+                latestRoute = null;
+                refreshTurn();
                 right.setCarPlayStatus(RightPanelView.CARPLAY_NONE);
             }
             else XcertplayLocation.restore();     // after a reboot or an xcertplay update, before CarPlay starts
@@ -273,6 +293,8 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         }
         @Override public void onRoute(Route route) {
             right.setRoute(route);
+            latestRoute = route;
+            refreshTurn();
         }
         @Override public void onCarPlayState(int state, String stage) {
             carplay.showState(state, stage);
@@ -320,9 +342,10 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         @Override public void run() {
             if (carplayMode == CARPLAY_OFF) return;
             android.util.Log.i("binnacle", "CarPlay hasn't drawn for " + CARPLAY_LOST_MS / 1000 + " s; back to the dash");
-            showCarPlay(CARPLAY_OFF);
             forgetNowPlaying();
             right.setRoute(null);
+            latestRoute = null;     // before the dash comes back, so no stale turn shows on it
+            showCarPlay(CARPLAY_OFF);
         }
     };
 
@@ -355,6 +378,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         right.card.setCarPlayCentre(mode == CARPLAY_CENTRE && !camera.isRunning());   // Now playing moves right
         carplay.setRounded(!full);
         centreFrame.requestLayout();
+        refreshTurn();
         if (mode != CARPLAY_OFF) {
             carplayAuto.userTookOver();   // CarPlay is on screen now: a background attempt is not ours to end
             carplay.requestAttach();   // the new size, or a surface that already existed
@@ -707,6 +731,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
 
     @Override public void onCarChanged(int code) {
         if (code == DashApp.THEME_CHANGED) { recreate(); return; }   // every view rebuilds its paints in the new colours
+        refreshTurn();
         switch (code) {
             case 10:
                 followFrontCam();                  // speed: close the camera once past CAMERA_OFF_KMH

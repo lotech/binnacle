@@ -22,6 +22,27 @@ public class RouteTest {
         check("9.96 km reads 10", "10".equals(Route.distanceText(9.96)));
         check("212.4 km reads 212", "212".equals(Route.distanceText(212.4)));
         check("a negative distance is 0 m", new Route(-5).distanceM == 0);
+
+        // the next turn, shaped like what Apple Maps sends (made-up roads: never a real address here)
+        check("distance as the iPhone shows it", "300 m".equals(new Route.Turn("300", "m", 1, "Main St", "Main St").distanceLine()));
+        check("road only: the move and the road", "Turn left · Main St".equals(new Route.Turn("300", "m", 1, "Main St", "Main St").instruction()));
+        check("Apple's own sentence stays", "Turn right".equals(new Route.Turn("50", "m", 2, "Turn right", "Hill St").instruction()));
+        check("merge stays as sent", "Merge onto 16".equals(new Route.Turn("1.2", "km", 3, "Merge onto 16", "Highway 20").instruction()));
+        check("off ramp", "Take the exit · Park Rd to 19".equals(new Route.Turn("2", "km", 8, "Park Rd to 19", "Park Rd").instruction()));
+        check("roundabout exit", "Roundabout, 2nd exit · Station Rd".equals(new Route.Turn("100", "m", 29, "Station Rd", "Station Rd").instruction()));
+        check("arrival sentence", "On your right: 1 King St".equals(new Route.Turn("0", "m", 25, "On your right: 1 King St", "King St").instruction()));
+        check("no description: the road after", "Keep left · High St".equals(new Route.Turn("400", "m", 13, null, "High St").instruction()));
+        check("unknown type: the description", "Somewhere".equals(new Route.Turn("400", "m", 99, "Somewhere", null).instruction()));
+        check("a road that starts like a verb", "Roundabout, 2nd exit · Enterprise Dr".equals(new Route.Turn("100", "m", 29, "Enterprise Dr", null).instruction()));
+        check("bear left", "Bear left · High St".equals(new Route.Turn("100", "m", 49, "High St", null).instruction())
+                && new Route.Turn("", "", 49, "", "").arrow() == Route.ARROW_LEFT
+                && new Route.Turn("", "", 48, "", "").arrow() == Route.ARROW_RIGHT);
+        check("nothing at all: empty", "".equals(new Route.Turn("400", "m", -1, null, null).instruction()));
+        check("arrows", new Route.Turn("", "", 1, "", "").arrow() == Route.ARROW_LEFT
+                && new Route.Turn("", "", 14, "", "").arrow() == Route.ARROW_RIGHT
+                && new Route.Turn("", "", 30, "", "").arrow() == Route.ARROW_ROUNDABOUT
+                && new Route.Turn("", "", 12, "", "").arrow() == Route.ARROW_ARRIVE
+                && new Route.Turn("", "", 3, "", "").arrow() == Route.ARROW_STRAIGHT);
         if (failures > 0) {
             System.out.println(failures + " failed");
             System.exit(1);

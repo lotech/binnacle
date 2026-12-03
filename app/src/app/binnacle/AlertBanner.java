@@ -3,6 +3,7 @@ package app.binnacle;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.text.TextPaint;
 import android.text.TextUtils;
@@ -11,9 +12,14 @@ import android.view.View;
 
 /**
  * The phone-notification banner (PhoneAlerts, owner OK 3 Dec 2026): a card along the top of the
- * centre window, over the dash, CarPlay and the camera. "Messages · Sam", plus the message itself
+ * centre window, over the dash's own view (not over CarPlay, which shows them itself, or the
+ * camera, after which a held one shows; owner, 3 Dec). "Messages · Sam", plus the message itself
  * only in Park (owner: no reading while driving). Goes after DashApp.PHONE_ALERT_MS, when the
  * phone says it was read, or on a tap. Touches outside the card fall through to what's below.
+ *
+ * Between notifications the same place shows the next turn of an Apple Maps route while CarPlay
+ * isn't on screen (owner, 3 Dec): "300 m" over "Turn left · Main St", with an arrow. It only
+ * shows; touches go through it.
  */
 final class AlertBanner extends View {
     private final DashApp app;
@@ -21,7 +27,27 @@ final class AlertBanner extends View {
             dot = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint head = new TextPaint(Paint.ANTI_ALIAS_FLAG), body = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final RectF box = new RectF();
+    private final Paint arrow = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path path = new Path();
     private float scale = 1;
+    /** The next turn to show when there is no notification, or null (DashActivity decides). */
+    private Route.Turn turn;
+    /**
+     * True while the dash's own view is up: CarPlay on screen shows the iPhone's notifications
+     * itself, and the camera stays clear (owner, 3 Dec: no double notifications).
+     */
+    private boolean dashView = true;
+
+    void setDashView(boolean on) {
+        if (on == dashView) return;
+        dashView = on;
+        invalidate();
+    }
+
+    /** The notification to show now: none while CarPlay or the camera is up. */
+    private PhoneAlert alert() {
+        return dashView ? app.phoneAlert() : null;
+    }
 
     AlertBanner(Context c, DashApp app) {
         super(c);
@@ -30,11 +56,30 @@ final class AlertBanner extends View {
         edge.setStrokeWidth(1.5f);
         head.setTypeface(Style.BODY_BOLD);
         body.setTypeface(Style.BODY);
+        arrow.setStyle(Paint.Style.STROKE);
+        arrow.setStrokeWidth(9);
+        arrow.setStrokeCap(Paint.Cap.ROUND);
+        arrow.setStrokeJoin(Paint.Join.ROUND);
+    }
+
+    /** The next-turn card's turn, or null to hide it. Redraws only on a change. */
+    void setTurn(Route.Turn next) {
+        if (next == null ? turn == null : turn != null && same(turn, next)) return;
+        turn = next;
+        invalidate();
+    }
+
+    private static boolean same(Route.Turn a, Route.Turn b) {
+        return a.type == b.type && a.distance.equals(b.distance) && a.units.equals(b.units)
+                && a.text.equals(b.text) && a.road.equals(b.road);
     }
 
     @Override protected void onDraw(Canvas c) {
-        PhoneAlert a = app.phoneAlert();
-        if (a == null) return;
+        PhoneAlert a = alert();
+        if (a == null) {
+            if (turn != null) drawTurn(c, turn);
+            return;
+        }
         boolean parked = app.car.gear == CarState.GEAR_P && app.car.speedKmh() < 1;
         boolean showText = parked && !a.message.isEmpty() && !a.missedCall;
         scale = getHeight() / Style.DESIGN_H;
@@ -65,8 +110,86 @@ final class AlertBanner extends View {
         c.restore();
     }
 
+    private void drawTurn(Canvas c, Route.Turn t) {
+        scale = getHeight() / Style.DESIGN_H;
+        float w = getWidth() / scale, cw = Math.min(w - 28 - 80, 760);
+        box.set((w - cw) / 2, 30, (w + cw) / 2, 134);
+        card.setColor(Style.PANEL);
+        card.setAlpha(245);
+        edge.setColor(Style.LINE);
+        arrow.setColor(Style.ACCENT);
+        head.setColor(Style.FG);
+        body.setColor(Style.FG);
+        Style.size(head, 34);
+        Style.size(body, 24);
+
+        c.save();
+        c.scale(scale, scale);
+        c.drawRoundRect(box, 22, 22, card);
+        c.drawRoundRect(box, 22, 22, edge);
+        c.save();
+        c.translate(box.left + 62, box.centerY());
+        drawArrow(c, t.arrow());
+        c.restore();
+        float x = box.left + 118, textW = box.right - 24 - x;
+        c.drawText(TextUtils.ellipsize(t.distanceLine(), head, textW, TextUtils.TruncateAt.END).toString(), x, box.top + 48, head);
+        c.drawText(TextUtils.ellipsize(t.instruction(), body, textW, TextUtils.TruncateAt.END).toString(), x, box.top + 84, body);
+        c.restore();
+    }
+
+    /** The turn's arrow, centred on 0,0, about 64 design px across. */
+    private void drawArrow(Canvas c, int kind) {
+        path.reset();
+        switch (kind) {
+            case Route.ARROW_LEFT:
+            case Route.ARROW_RIGHT:
+                if (kind == Route.ARROW_LEFT) c.scale(-1, 1);
+                path.moveTo(-22, 32);
+                path.lineTo(-22, 2);
+                path.quadTo(-22, -14, -6, -14);
+                path.lineTo(26, -14);
+                path.moveTo(10, -31);
+                path.lineTo(27, -14);
+                path.lineTo(10, 3);
+                break;
+            case Route.ARROW_UTURN:
+                path.moveTo(14, 32);
+                path.lineTo(14, -8);
+                path.quadTo(14, -28, -4, -28);
+                path.quadTo(-22, -28, -22, -8);
+                path.lineTo(-22, 14);
+                path.moveTo(-36, 0);
+                path.lineTo(-22, 15);
+                path.lineTo(-8, 0);
+                break;
+            case Route.ARROW_ROUNDABOUT:
+                c.drawCircle(0, 4, 14, arrow);
+                path.moveTo(0, 32);
+                path.lineTo(0, 18);
+                path.moveTo(10, -6);
+                path.lineTo(24, -22);
+                path.moveTo(12, -24);
+                path.lineTo(25, -23);
+                path.lineTo(24, -10);
+                break;
+            case Route.ARROW_ARRIVE:
+                c.drawCircle(0, -8, 16, arrow);
+                path.moveTo(0, 8);
+                path.lineTo(0, 32);
+                break;
+            default:
+                path.moveTo(0, 32);
+                path.lineTo(0, -30);
+                path.moveTo(-17, -13);
+                path.lineTo(0, -31);
+                path.lineTo(17, -13);
+                break;
+        }
+        c.drawPath(path, arrow);
+    }
+
     @Override public boolean onTouchEvent(MotionEvent e) {
-        if (app.phoneAlert() == null) return false;
+        if (alert() == null) return false;
         boolean on = box.contains(e.getX() / scale, e.getY() / scale);
         if (!on) return false;
         if (e.getAction() == MotionEvent.ACTION_UP) {
