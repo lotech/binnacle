@@ -292,6 +292,14 @@ grep -qxF '    static final String FACTORY = "A007";' "$B" && grep -qxF '    sta
     && grep -qxF '        if (!FACTORY.equals(now) && !NAME.equals(now)) throw new IllegalStateException("Bluetooth has another name");' "$B" \
     && [ "$(grep -cE '(^|[^A-Za-z0-9_.])(to|now|FACTORY|NAME) *[-+]?= ' "$B")" = 4 ] \
     || bad "BluetoothName may only rename between FACTORY and NAME, and only from one of them"
+# Pair with car: only Android's own make-visible prompt, for 120 s, only while Android Bluetooth is on
+grep -qxF '    static final int PAIR_SECONDS = 120;' "$B" \
+    && grep -qxF '        if (current() == null) return null;' "$B" \
+    && grep -qxF '        return new android.content.Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)' "$B" \
+    && grep -qxF '                .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, PAIR_SECONDS);' "$B" \
+    && [ "$(grep -c 'PAIR_SECONDS' "$B")" = 3 ] && [ "$(grep -rc 'REQUEST_DISCOVERABLE' src | awk -F: '{ n += $2 } END { print n }')" = 1 ] \
+    || bad "BluetoothName.pairIntent changed: Android's make-visible prompt only, 120 s, only with Bluetooth on"
+grep -rnE 'ACTION_REQUEST_ENABLE|adapter\.action\.REQUEST_ENABLE|SCAN_MODE|ACTION_PAIRING' src && bad "only Android's make-visible prompt may be asked for (above)"
 grep -nE '\.(enable|disable|setScanMode|startDiscovery|cancelDiscovery|getProfileProxy|listenUsing[A-Za-z]*|getRemoteDevice|getBondedDevices|getBluetoothLe[A-Za-z]*|startLeScan|factoryReset)\(' "$B" && bad "BluetoothName may only read and rename (above)"
 
 # 6d. PhoneAlerts (owner OK 3 Dec): the iPhone's notification feed (ANCS) over Bluetooth LE. It may

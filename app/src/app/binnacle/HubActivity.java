@@ -323,7 +323,7 @@ public class HubActivity extends Activity {
             // its own page (owner, 8 Nov: Advanced was getting crowded), so a support screenshot of
             // this one tab shows everything setup changed and which unit and software it is
             case UNIT_TAB: content.addView(cards(
-                    stack(unitSetupCard()),
+                    stack(unitSetupCard(), UnitSetup.installed(this, UnitSetup.XCERTPLAY) ? pairCarCard() : null),
                     stack(thisUnitCard(), networkAdbCard()))); break;
             // two independent columns: in a two-column grid each row is as tall as its taller cell,
             // which left a gap under the short cards (owner, 8 Nov); developer switches at the bottom
@@ -1203,6 +1203,26 @@ public class HubActivity extends Activity {
                 });
             }
         }, "local-shell").start();
+    }
+
+    /**
+     * Pair with car (owner, 3 Dec: pairing shouldn't need Android's settings): Android's own prompt
+     * makes the dash visible to the car for two minutes (BluetoothName.pairIntent), then the user
+     * adds it from the car's Bluetooth list. Only with Binnacle's CarPlay, whose Bluetooth (the
+     * dash's Android Bluetooth) is the one the car should pair with.
+     */
+    private View pairCarCard() {
+        LinearLayout card = card("Pair with car", "Then add CarPlay (or A007) in the car's Bluetooth list");
+        TextView b = chip("Pair");
+        b.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                android.content.Intent i = BluetoothName.pairIntent();
+                if (i == null) Toast.makeText(HubActivity.this, "Turn on Android Bluetooth in Unit setup first", Toast.LENGTH_LONG).show();
+                else Launch.start(HubActivity.this, i, true);
+            }
+        });
+        card.addView(b, new LinearLayout.LayoutParams(dp(150), dp(BUTTON_DP)));
+        return card;
     }
 
     /**
