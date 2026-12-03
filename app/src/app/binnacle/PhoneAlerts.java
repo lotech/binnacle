@@ -314,7 +314,16 @@ final class PhoneAlerts {
     }
 
     private void onEvent(BluetoothGatt g, byte[] v) {
-        if (PhoneAlert.removed(v)) { sink.onPhoneAlertGone(PhoneAlert.uidOf(v)); return; }
+        if (PhoneAlert.removed(v)) {
+            // read or cleared on the phone: drop it from the queue and stop waiting for its details,
+            // so it doesn't pop up after it's gone (Codex, #197)
+            int gone = PhoneAlert.uidOf(v);
+            java.util.Iterator<int[]> it = wanted.iterator();
+            while (it.hasNext()) if (it.next()[0] == gone) it.remove();
+            if (asking == gone) { asking = -1; reader.reset(); fetchNext(g); }
+            sink.onPhoneAlertGone(gone);
+            return;
+        }
         if (!PhoneAlert.showable(v)) return;
         if (wanted.size() >= 8) wanted.poll();      // a burst: keep the newest
         wanted.add(new int[] {PhoneAlert.uidOf(v), (v[2] & 0xff) == PhoneAlert.CATEGORY_MISSED_CALL ? 1 : 0});
