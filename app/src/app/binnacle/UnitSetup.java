@@ -226,6 +226,12 @@ final class UnitSetup {
         LocalShell.run(cmd);
     }
 
+    /** Restarts the unit, a couple of seconds after it returns (only after the user confirmed). */
+    static void restart() throws Exception {
+        LocalShell.Command cmd = LocalShell.Command.RESTART;
+        LocalShell.run(cmd);
+    }
+
     /**
      * For Remove Binnacle: turns the stock Bluetooth module back on (Restore ZLink) if STOCK_BT
      * turned it off, and only then (on a unit without Android Bluetooth, the value 2 would turn

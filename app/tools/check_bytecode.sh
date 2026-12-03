@@ -331,6 +331,8 @@ String:ADB_LOCAL_ONLY
 String:ADB_NETWORK
 String:ANDROID_BT_OFF
 String:STOCK_BT_OFF
+String:RESTART
+String:command -v svc >/dev/null && (nohup sh -c \'sleep 2; svc power reboot\' </dev/null >/dev/null 2>&1 &) && echo BINNACLE_OK
 String:STOCK_BT_ON
 String:su 0 setprop persist.car.use_system_bt 1 && echo BINNACLE_OK
 String:ANDROID_BT_ON
@@ -406,7 +408,7 @@ if [ -n "$SHELL_CLASSES" ]; then
     elif command -v shasum >/dev/null 2>&1; then hash_cmd='shasum -a 256'
     else bad "no sha256sum or shasum found: cannot check LocalShell's code"; hash_cmd='false'; fi
     sum=$(printf '%s\n' "$shell_code" | $hash_cmd | cut -c1-64)
-    [ "$sum" = 'c9ac588226be1a8e7d9531f93de4744439b2866154a1fca50865856cd5dc877c' ] || { printf '%s\n' "$shell_code" >&2; bad "LocalShell's code changed (hash $sum): review the listing above, then update this guard"; }
+    [ "$sum" = '95c59990aae4faaa7b55b7db175b18b7d6251b756508b06c463e3341a1ecbed2' ] || { printf '%s\n' "$shell_code" >&2; bad "LocalShell's code changed (hash $sum): review the listing above, then update this guard"; }
     # and, readably: send() only from run(), four times (connect, open the one shell stream, ack, close)
     [ "$(refs '^app/binnacle/LocalShell\.send$' | awk -F'\t' '$1 == "app/binnacle/LocalShell" && $2 == "run"' | wc -l | tr -d ' ')" = 4 ] \
         && [ "$(refs '^app/binnacle/LocalShell\.send$' | wc -l | tr -d ' ')" = 4 ] || bad "LocalShell.run must send exactly its four ADB messages"
