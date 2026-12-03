@@ -10,7 +10,10 @@ import android.util.Log;
 /**
  * CarPlay auto-connect (Apps → Settings → General, off by default; issue #90): when the dash starts
  * and when the screen comes back on after the car slept, CarPlay is started the same way the dock's
- * CarPlay button starts it, but behind the dash. Nothing shows while it tries: someone else in the
+ * CarPlay button starts it, but behind the dash. It waits for someone at the car first (a side door
+ * opens, or Drive or Reverse: {@link CarState#someoneAtCar}): the car also wakes by itself while
+ * parked, and a wake with every door shut connected the owner's iPhone from inside the house
+ * (3 Dec 2026). Nothing shows while it tries: someone else in the
  * car (no paired iPhone in range) sees no "Connecting" window and no "couldn't connect". If the
  * iPhone connects, CarPlay either stays in the background (music, calls, Now playing) or comes up in
  * the centre window, as chosen. If it hasn't connected within WINDOW_MS, or xcertplay gives up
@@ -51,6 +54,8 @@ final class CarPlayAuto {
     /** A start or wake is waiting for the link or the car's Bluetooth. */
     private static boolean pending;
     private static long waitingSince;
+    /** A side door opened or the car left Park since the last car sleep. */
+    private static boolean someoneIn;
     /** start() was sent by us and the outcome isn't known yet; given up at attemptUntil (uptime). */
     private static boolean attempt;
     private static long attemptUntil;
@@ -88,6 +93,7 @@ final class CarPlayAuto {
     /** The screen went off (the car sleeps): nothing more to try until it wakes. */
     void onScreenOff() {
         pending = false;
+        someoneIn = false;
         handler.removeCallbacks(look);
         endAttempt(false);
     }
@@ -105,9 +111,19 @@ final class CarPlayAuto {
         handler.removeCallbacksAndMessages(null);
     }
 
+    /** New car data: the first sign of someone at the car since it slept lets a waiting start or wake go on. */
+    void onCar(boolean atCar) {
+        if (!atCar || someoneIn) return;
+        someoneIn = true;
+        if (!pending) return;
+        Log.i(TAG, "CarPlay auto-connect: someone at the car");
+        waitingSince = SystemClock.uptimeMillis();   // the Bluetooth wait counts from here
+        arm(0);
+    }
+
     private void request(String why) {
         if (OFF.equals(mode(prefs))) return;
-        Log.i(TAG, "CarPlay auto-connect: " + why);
+        Log.i(TAG, "CarPlay auto-connect: " + why + (someoneIn ? "" : "; waiting for a door or a gear"));
         pending = true;
         waitingSince = SystemClock.uptimeMillis();
         arm(FIRST_LOOK_MS);
@@ -130,6 +146,7 @@ final class CarPlayAuto {
                 Log.i(TAG, "CarPlay auto-connect: CarPlay needs setting up; not trying");
                 return;
             }
+            if (!someoneIn) return;                        // onCar looks again
             boolean waited = SystemClock.uptimeMillis() - waitingSince >= MAX_WAIT_MS;
             if (!waited && !StartupVolume.carBluetoothAudio(context)) { arm(WAIT_STEP_MS); return; }
             pending = false;
