@@ -13,8 +13,10 @@ import android.bluetooth.BluetoothAdapter;
  * one the owner renamed by hand) is left alone and isn't offered the change. Reads the name and
  * whether the radio is on; never turns Bluetooth on or off, scans, pairs or connects. Pair with
  * car only hands Android its own "make this device visible" request ({@link #pairIntent}), which
- * Android asks the user about; the car then pairs as it would with a phone.
- * Pinned in both guards; test_guards.sh has cases for another name and another Bluetooth call.
+ * Android asks the user about, and only while Android Bluetooth is already on (that request would
+ * otherwise turn the radio on); the car then pairs as it would with a phone.
+ * Pinned in both guards; test_guards.sh has cases for another name, another Bluetooth call, another
+ * visible time and Android's turn-Bluetooth-on request.
  */
 final class BluetoothName {
     private BluetoothName() {}
@@ -62,9 +64,12 @@ final class BluetoothName {
     /**
      * Android's own request to make the dash visible to the car for PAIR_SECONDS (owner, 3 Dec:
      * pairing with the car should start in Binnacle). Android asks the user first; nothing is set
-     * here. Opened from the Unit tab's Pair with car (HubActivity, through Launch.start).
+     * here. Null while Android Bluetooth is off: the request would turn it on, and the dash's
+     * Bluetooth is only turned on by Unit setup's Android Bluetooth change. Opened from the Unit
+     * tab's Pair with car (HubActivity, through Launch.start).
      */
     static android.content.Intent pairIntent() {
+        if (current() == null) return null;
         return new android.content.Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
                 .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, PAIR_SECONDS);
     }

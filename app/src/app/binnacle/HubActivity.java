@@ -1216,7 +1216,9 @@ public class HubActivity extends Activity {
         TextView b = chip("Pair");
         b.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                Launch.start(HubActivity.this, BluetoothName.pairIntent(), true);
+                android.content.Intent i = BluetoothName.pairIntent();
+                if (i == null) Toast.makeText(HubActivity.this, "Turn on Android Bluetooth in Unit setup first", Toast.LENGTH_LONG).show();
+                else Launch.start(HubActivity.this, i, true);
             }
         });
         card.addView(b, new LinearLayout.LayoutParams(dp(150), dp(BUTTON_DP)));

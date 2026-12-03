@@ -163,6 +163,9 @@ edit "BluetoothName: name from the caller" BluetoothName.java 's|    static void
 edit "BluetoothName: turns Bluetooth off"  BluetoothName.java 's|        String to = on ? NAME : FACTORY;|        a.disable();\n        String to = on ? NAME : FACTORY;|'
 edit "BluetoothName: any name renamed"    BluetoothName.java 's|        if (!FACTORY.equals(now) && !NAME.equals(now)) throw new IllegalStateException("Bluetooth has another name");||' any
 edit "BluetoothName: name reassigned"     BluetoothName.java 's|        if (!a.setName(to))|        to = NAME + FACTORY;\n        if (!a.setName(to))|' any
+edit "BluetoothName: turn-on request"     BluetoothName.java 's|BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)|BluetoothAdapter.ACTION_REQUEST_ENABLE)|' any
+edit "BluetoothName: visible for an hour"  BluetoothName.java 's|PAIR_SECONDS = 120;|PAIR_SECONDS = 3600;|' any
+edit "BluetoothName: visible with BT off"  BluetoothName.java 's|        if (current() == null) return null;||' any
 edit "BluetoothName: lists paired devices" BluetoothName.java 's|        String now = a.getName();|        String now = a.getName() + a.getBondedDevices();|'
 evil "GATT write outside PhoneAlerts"     '((android.bluetooth.BluetoothGatt) null).writeCharacteristic(null);'
 edit "PhoneAlert: command 2 (act on it)"    PhoneAlert.java 's|            (byte) GET_NOTIFICATION_ATTRIBUTES,|            (byte) 2,|'
