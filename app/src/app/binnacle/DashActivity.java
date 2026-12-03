@@ -244,6 +244,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         if (banner == null) return;
         boolean dashView = carplayMode == CARPLAY_OFF && !camera.isRunning();
         banner.setDashView(dashView);      // phone notifications too: only over the dash's own view
+        app.holdPhoneAlerts(camera.isRunning());   // one that comes in under the camera shows after it
         boolean show = latestRoute != null && dashView && app.prefs().getBoolean(Route.NEXT_TURN_KEY, true);
         banner.setTurn(show ? latestRoute.turn : null);
     }

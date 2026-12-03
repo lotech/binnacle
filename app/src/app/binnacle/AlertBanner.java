@@ -13,7 +13,7 @@ import android.view.View;
 /**
  * The phone-notification banner (PhoneAlerts, owner OK 3 Dec 2026): a card along the top of the
  * centre window, over the dash's own view (not over CarPlay, which shows them itself, or the
- * camera; owner, 3 Dec). "Messages · Sam", plus the message itself
+ * camera, after which a held one shows; owner, 3 Dec). "Messages · Sam", plus the message itself
  * only in Park (owner: no reading while driving). Goes after DashApp.PHONE_ALERT_MS, when the
  * phone says it was read, or on a tap. Touches outside the card fall through to what's below.
  *
