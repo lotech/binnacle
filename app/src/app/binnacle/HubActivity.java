@@ -323,8 +323,9 @@ public class HubActivity extends Activity {
             // its own page (owner, 8 Nov: Advanced was getting crowded), so a support screenshot of
             // this one tab shows everything setup changed and which unit and software it is
             case UNIT_TAB: content.addView(cards(
-                    stack(unitSetupCard(), UnitSetup.installed(this, UnitSetup.XCERTPLAY) ? pairCarCard() : null),
-                    stack(thisUnitCard(), networkAdbCard()))); break;
+                    stack(unitSetupCard()),
+                    // Pair with car top right, not under the long Unit setup list (owner, 3 Dec)
+                    stack(UnitSetup.installed(this, UnitSetup.XCERTPLAY) ? pairCarCard() : null, thisUnitCard(), networkAdbCard()))); break;
             // two independent columns: in a two-column grid each row is as tall as its taller cell,
             // which left a gap under the short cards (owner, 8 Nov); developer switches at the bottom
             default: content.addView(cards(
@@ -1222,6 +1223,29 @@ public class HubActivity extends Activity {
      * adds it from the car's Bluetooth list. Only with Binnacle's CarPlay, whose Bluetooth (the
      * dash's Android Bluetooth) is the one the car should pair with.
      */
+    /** After a Unit setup change that needs a restart: asks, then restarts the unit (owner, 3 Dec). */
+    private void confirmRestart() {
+        BinnacleDialog.show(this, "Restart the dash?", "Needed to finish this change.",
+                new String[]{"Later", "Restart"}, true, new BinnacleDialog.Choice() {
+                    @Override public void chosen(int index) {
+                        if (index != 1) return;
+                        new Thread(new Runnable() {
+                            @Override public void run() {
+                                try {
+                                    UnitSetup.restart();
+                                } catch (final Exception e) {
+                                    runOnUiThread(new Runnable() {
+                                        @Override public void run() {
+                                            Toast.makeText(HubActivity.this, "Couldn't restart: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                                        }
+                                    });
+                                }
+                            }
+                        }, "restart").start();
+                    }
+                });
+    }
+
     private View pairCarCard() {
         LinearLayout card = card("Pair with car", "Then add CarPlay (or A007) in the car's Bluetooth list");
         TextView b = chip("Pair");
@@ -1325,7 +1349,7 @@ public class HubActivity extends Activity {
                             b.post(new Runnable() {
                                 @Override public void run() {
                                     if (problem != null) Toast.makeText(HubActivity.this, "Couldn't change: " + problem, Toast.LENGTH_LONG).show();
-                                    else if (ch.needsRestart) Toast.makeText(HubActivity.this, "Restart the unit to finish", Toast.LENGTH_LONG).show();
+                                    else if (ch.needsRestart) confirmRestart();
                                     refreshUnitSetup(state, rows);
                                 }
                             });
