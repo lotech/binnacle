@@ -96,8 +96,12 @@ final class PhoneAlert {
      */
     static final class Reader {
         private byte[] buf = new byte[0];
+        private int expected = -1;
 
         void reset() { buf = new byte[0]; }
+
+        /** Only an answer about this notification counts (a late answer to an older request is dropped). */
+        void expect(int uid) { expected = uid; buf = new byte[0]; }
 
         PhoneAlert feed(byte[] part, boolean missedCall) {
             if (part == null || part.length == 0) return null;
@@ -108,6 +112,8 @@ final class PhoneAlert {
             buf = b;
             if ((buf[0] & 0xff) != GET_NOTIFICATION_ATTRIBUTES) { buf = new byte[0]; return null; }
             if (buf.length < 5) return null;
+            int uid = (buf[1] & 0xff) | (buf[2] & 0xff) << 8 | (buf[3] & 0xff) << 16 | (buf[4] & 0xff) << 24;
+            if (expected != -1 && uid != expected) { buf = new byte[0]; return null; }
             String app = null, title = null, message = null;
             int i = 5, seen = 0;
             while (seen < 3) {
@@ -121,7 +127,6 @@ final class PhoneAlert {
                 i += 3 + len;
                 seen++;
             }
-            int uid = (buf[1] & 0xff) | (buf[2] & 0xff) << 8 | (buf[3] & 0xff) << 16 | (buf[4] & 0xff) << 24;
             buf = new byte[0];
             return new PhoneAlert(uid, appName(app), title, message, missedCall);
         }

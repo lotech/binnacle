@@ -303,7 +303,7 @@ grep -nE '\.(enable|disable|setScanMode|startDiscovery|cancelDiscovery|getProfil
 A=src/app/binnacle/PhoneAlert.java
 grep -nE '\.(enable|disable|setName|createBond|removeBond|cancelBondProcess|setPin|setPairingConfirmation|setPasskey|startDiscovery|cancelDiscovery|setScanMode|getProfileProxy|listenUsing[A-Za-z]*|createRfcomm[A-Za-z]*|createL2cap[A-Za-z]*|createInsecure[A-Za-z]*|getBluetoothLeScanner|startScan|startLeScan|addService|sendResponse|notifyCharacteristicChanged|readCharacteristic|readDescriptor|requestMtu|requestConnectionPriority|beginReliableWrite|executeReliableWrite|setPreferredPhy|getBondedDevices|getRemoteDevice|factoryReset)\(' "$P" \
     && bad "PhoneAlerts may only advertise, link, subscribe and ask for a notification (above)"
-[ "$(grep -c 'writeCharacteristic(' "$P")" = 1 ] && grep -qxF '        if (!g.writeCharacteristic(cp)) { asking = -1; return; }' "$P" \
+[ "$(grep -c 'writeCharacteristic(' "$P")" = 1 ] && grep -qxF '        if (!g.writeCharacteristic(cp)) { asking = -1; retryFetch(); return; }' "$P" \
     || bad "PhoneAlerts: exactly one Control Point write, in fetchNext"
 [ "$(grep -c 'setValue(' "$P")" = 2 ] && grep -qxF '        cp.setValue(PhoneAlert.request(asking));' "$P" \
     && grep -qxF '        d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);' "$P" \
@@ -315,8 +315,10 @@ grep -qxF '    static final int GET_NOTIFICATION_ATTRIBUTES = 0;' "$A" \
     && [ "$(grep -c 'GET_NOTIFICATION_ATTRIBUTES' "$A")" = 4 ] \
     || bad "PhoneAlert.request must start with ANCS command 0 (GetNotificationAttributes)"
 grep -nE 'android\.bluetooth|Log\.|SharedPreferences|File|Writer|OutputStream' "$A" && bad "PhoneAlert holds no Bluetooth and keeps nothing (above)"
-grep -nE 'Log\.[a-z]+\(' "$P" | grep -vE 'Log\.[iw]\(TAG, "[^"+]*"\);' && bad "PhoneAlerts logs fixed text only, never a notification (above)"
+grep -n 'Log\.' "$P" | grep -vE '^[0-9]+: *Log\.[iw]\(TAG, "[^"\\]*"\);$' && bad "PhoneAlerts logs fixed text only, one call per line, never a notification (above)"
 grep -nE 'SharedPreferences|File|Writer|OutputStream' "$P" && bad "PhoneAlerts keeps nothing (above)"
+grep -nE 'System\.(out|err)|Log\.|printStackTrace' src/app/binnacle/AlertBanner.java "$A" && bad "the banner and PhoneAlert never log (above)"
+grep -nE 'System\.(out|err)|printStackTrace' "$P" && bad "PhoneAlerts logs only through Log with fixed text (above)"
 
 [ $fail -eq 0 ] && echo "check_readonly: OK (receive-only: IMcuService register/unregister only)"
 exit $fail

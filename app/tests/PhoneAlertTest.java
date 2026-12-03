@@ -59,6 +59,10 @@ public class PhoneAlertTest {
         PhoneAlert.Reader r2 = new PhoneAlert.Reader();
         r2.feed(new byte[] {2, 1, 2, 3}, false);
         check("reader recovers after garbage", r2.feed(answer(3, "x.y.Zed", "A", "B"), true) != null);
+        PhoneAlert.Reader r3 = new PhoneAlert.Reader();
+        r3.expect(5);
+        check("a late answer for another notification is dropped", r3.feed(answer(4, "a.B", "x", "y"), false) == null);
+        check("then the expected one is read", r3.feed(answer(5, "a.B", "x", "y"), false) != null);
         check("unknown app shows its last name part", "Zed".equals(PhoneAlert.appName("x.y.Zed")));
 
         check("new message shows", PhoneAlert.showable(event(0, 0, 4, 1)));

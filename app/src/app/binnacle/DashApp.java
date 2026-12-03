@@ -162,7 +162,8 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
     private long phoneAlertUntil;
 
     private void updatePhoneAlerts() {
-        boolean on = prefs.getBoolean(PhoneAlerts.KEY, false);
+        // with Binnacle's CarPlay only (the iPhone knows the dash from its pairing; the switch shows only then)
+        boolean on = prefs.getBoolean(PhoneAlerts.KEY, false) && UnitSetup.installed(this, UnitSetup.XCERTPLAY);
         if (on && phoneAlerts == null) {
             phoneAlerts = new PhoneAlerts(this, phoneAlertSink);
             phoneAlerts.start();

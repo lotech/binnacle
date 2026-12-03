@@ -284,7 +284,7 @@ never '^android/media/AudioManager\.(setParameters|setMode|setRingerMode|setMicr
 # Bluetooth: only BluetoothName (owner OK 2 Dec) and PhoneAlerts (below). BluetoothName: only the adapter's name and on/off state:
 # read them, and one setName between the two fixed names (its strings pinned below).
 only '^android/bluetooth/' 'app/binnacle/(BluetoothName|PhoneAlerts)'
-refs '^android/bluetooth/' | awk -F'\t' '$1 == "app/binnacle/BluetoothName" && $4 !~ /^android\/bluetooth\/BluetoothAdapter(\.(getDefaultAdapter|isEnabled|getName|setName))?$/' | grep . >&2 \
+refs '^android/bluetooth/' | awk -F'\t' '$1 ~ /^app\/binnacle\/BluetoothName([$].*)?$/ && $4 !~ /^android\/bluetooth\/BluetoothAdapter(\.(getDefaultAdapter|isEnabled|getName|setName))?$/' | grep . >&2 \
     && bad "BluetoothName may only read the adapter's name and state and rename it (above)"
 [ "$(refs '^android/bluetooth/BluetoothAdapter\.setName$' | wc -l | tr -d ' ')" = 1 ] || bad "exactly one Bluetooth rename allowed (BluetoothName.set)"
 only_method '^android/bluetooth/BluetoothAdapter\.setName$' 'app/binnacle/BluetoothName' 'set'
@@ -294,7 +294,7 @@ got=$(refs '^String:' | awk -F'\t' '$1 == "app/binnacle/BluetoothName" { print $
 # PhoneAlerts (owner OK 3 Dec): the iPhone's notification feed over Bluetooth LE. Only these calls:
 # advertise, link, read the notification service, subscribe, and the one ANCS request.
 BT_OK='^android/bluetooth/(BluetoothAdapter(\.(getDefaultAdapter|isEnabled|getBluetoothLeAdvertiser))?|BluetoothManager(\.openGattServer)?|BluetoothGattServer(\.close)?|BluetoothGattServerCallback(\.<init>)?|BluetoothGattCallback(\.<init>)?|BluetoothDevice(\.connectGatt)?|BluetoothGatt(\.(disconnect|close|discoverServices|getService|setCharacteristicNotification|writeDescriptor|writeCharacteristic))?|BluetoothGattService(\.getCharacteristic)?|BluetoothGattCharacteristic(\.(getUuid|getValue|getDescriptor|setValue|setWriteType))?|BluetoothGattDescriptor(\.(setValue|ENABLE_NOTIFICATION_VALUE))?|le/AdvertiseCallback(\.<init>)?|le/AdvertiseData([$]Builder(\.(<init>|addServiceUuid|build))?)?|le/AdvertiseSettings([$]Builder(\.(<init>|setAdvertiseMode|setTxPowerLevel|setConnectable|setTimeout|build))?)?|le/BluetoothLeAdvertiser(\.(startAdvertising|stopAdvertising))?)$'
-refs '^android/bluetooth/' | OK="$BT_OK" awk -F'\t' '$1 ~ /^app\/binnacle\/PhoneAlerts/ && $4 !~ ENVIRON["OK"]' | grep . >&2 \
+refs '^android/bluetooth/' | OK="$BT_OK" awk -F'\t' '$1 ~ /^app\/binnacle\/PhoneAlerts([$].*)?$/ && $4 !~ ENVIRON["OK"]' | grep . >&2 \
     && bad "PhoneAlerts may only advertise, link, subscribe and ask for a notification (above)"
 [ "$(refs '^android/bluetooth/BluetoothGatt\.writeCharacteristic$' | wc -l | tr -d ' ')" = 1 ] || bad "exactly one Control Point write allowed (PhoneAlerts.fetchNext)"
 only_method '^android/bluetooth/BluetoothGatt\.writeCharacteristic$' 'app/binnacle/PhoneAlerts' 'fetchNext'

@@ -15,7 +15,10 @@ import android.bluetooth.le.AdvertiseCallback;
 import android.bluetooth.le.AdvertiseData;
 import android.bluetooth.le.AdvertiseSettings;
 import android.bluetooth.le.BluetoothLeAdvertiser;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelUuid;
@@ -55,7 +58,8 @@ final class PhoneAlerts {
         void onPhoneAlertGone(int uid);
     }
 
-    private static final long RETRY_MS = 60_000, RECONNECT_MS = 5_000, ANSWER_MS = 4_000;
+    private static final long RETRY_MS = 60_000, RECONNECT_MS = 5_000, ANSWER_MS = 4_000, SUBSCRIBE_MS = 30_000;
+    private static final int SUBSCRIBE_TRIES = 3;
 
     private final Context context;
     private final Sink sink;
@@ -70,6 +74,7 @@ final class PhoneAlerts {
     private int asking = -1;          // uid whose answer we're waiting for, or -1
     private boolean askingMissed;
     private long lastDropMs;
+    private int subscribeTries;
 
     PhoneAlerts(Context c, Sink sink) {
         this.context = c.getApplicationContext();
@@ -79,16 +84,39 @@ final class PhoneAlerts {
     void start() {
         if (running) return;
         running = true;
+        context.registerReceiver(radio, new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED));
         tryStart.run();
     }
 
     void stop() {
+        if (!running) return;
         running = false;
+        try { context.unregisterReceiver(radio); } catch (IllegalArgumentException ignored) { }
+        reset();
+    }
+
+    /** Everything off: no advertising, no link, no server. */
+    private void reset() {
         main.removeCallbacksAndMessages(null);
         stopAdvertising();
         closeLink();
         if (server != null) { server.close(); server = null; }
+        advertiser = null;
     }
+
+    /** Android Bluetooth went off (all handles are dead then) or came back on: start again. */
+    private final BroadcastReceiver radio = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            int state = i.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR);
+            if (state == BluetoothAdapter.STATE_OFF || state == BluetoothAdapter.STATE_TURNING_OFF) {
+                advertising = false;       // the stack dropped it
+                reset();
+            } else if (state == BluetoothAdapter.STATE_ON && running) {
+                main.removeCallbacks(tryStart);
+                main.post(tryStart);
+            }
+        }
+    };
 
     /** Waits for Android Bluetooth (it may still be coming up at dash start), then advertises. */
     private final Runnable tryStart = new Runnable() {
@@ -157,10 +185,31 @@ final class PhoneAlerts {
 
     private void connect(BluetoothDevice d) {
         if (!running || gatt != null) return;
+        subscribeTries = 0;
         gatt = d.connectGatt(context, false, linkEvents, BluetoothDevice.TRANSPORT_LE);
+        // anyone can link to the advertising: a device that isn't the iPhone (no notification
+        // service, or it never lets us subscribe) is let go, so the iPhone can link after it
+        main.removeCallbacks(notSubscribed);
+        main.postDelayed(notSubscribed, SUBSCRIBE_MS);
+    }
+
+    private final Runnable notSubscribed = new Runnable() {
+        @Override public void run() {
+            if (gatt == null || subscribed) return;
+            Log.i(TAG, "no notifications on this link, letting it go");
+            dropLink();
+        }
+    };
+
+    /** Lets this link go and advertises again for the iPhone. */
+    private void dropLink() {
+        lastDropMs = System.currentTimeMillis();
+        closeLink();
+        startAdvertising();
     }
 
     private void closeLink() {
+        main.removeCallbacks(notSubscribed);
         if (gatt != null) { gatt.disconnect(); gatt.close(); gatt = null; }
         discovering = false;
         subscribed = false;
@@ -182,9 +231,7 @@ final class PhoneAlerts {
                         return;
                     }
                     Log.i(TAG, "iPhone link dropped");
-                    lastDropMs = System.currentTimeMillis();
-                    closeLink();
-                    startAdvertising();
+                    dropLink();
                 }
             });
         }
@@ -194,8 +241,12 @@ final class PhoneAlerts {
                 @Override public void run() {
                     discovering = false;
                     if (g != gatt || subscribed) return;
-                    BluetoothGattService s = g.getService(ANCS);
-                    if (s == null) { Log.i(TAG, "no notification service on this link"); return; }
+                    BluetoothGattService s = status == BluetoothGatt.GATT_SUCCESS ? g.getService(ANCS) : null;
+                    if (s == null) {
+                        Log.i(TAG, "no notification service on this link");
+                        dropLink();
+                        return;
+                    }
                     toSubscribe.clear();
                     toSubscribe.add(DATA_SOURCE);           // Apple: Data Source first
                     toSubscribe.add(NOTIFICATION_SOURCE);
@@ -209,7 +260,14 @@ final class PhoneAlerts {
                 @Override public void run() {
                     if (g != gatt) return;
                     if (status != BluetoothGatt.GATT_SUCCESS) {
-                        // not paired over LE yet: Android pairs (the iPhone already trusts the dash), then try again
+                        // not paired over LE yet: Android pairs on its own (the iPhone already trusts
+                        // the dash from CarPlay), then this tries again; a few times only, so a phone
+                        // that refuses isn't asked over and over
+                        if (++subscribeTries >= SUBSCRIBE_TRIES) {
+                            Log.i(TAG, "subscribe refused, letting the link go");
+                            dropLink();
+                            return;
+                        }
                         Log.i(TAG, "subscribe refused, retrying");
                         main.postDelayed(new Runnable() {
                             @Override public void run() { if (g == gatt) discover(g); }
@@ -240,19 +298,19 @@ final class PhoneAlerts {
     private void discover(BluetoothGatt g) {
         if (g != gatt || subscribed || discovering) return;
         discovering = g.discoverServices();
+        if (!discovering) dropLink();
     }
 
     /** Turns on the next feed (one write at a time, as GATT needs). */
     private void subscribeNext(BluetoothGatt g) {
         BluetoothGattService s = g.getService(ANCS);
         UUID next = toSubscribe.poll();
-        if (s == null || next == null) return;
-        BluetoothGattCharacteristic c = s.getCharacteristic(next);
+        BluetoothGattCharacteristic c = s == null || next == null ? null : s.getCharacteristic(next);
         BluetoothGattDescriptor d = c == null ? null : c.getDescriptor(CCCD);
-        if (d == null) return;
+        if (d == null) { dropLink(); return; }
         g.setCharacteristicNotification(c, true);
         d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
-        g.writeDescriptor(d);
+        if (!g.writeDescriptor(d)) dropLink();      // no callback will come: start over
     }
 
     private void onEvent(BluetoothGatt g, byte[] v) {
@@ -269,13 +327,14 @@ final class PhoneAlerts {
         BluetoothGattService s = g.getService(ANCS);
         BluetoothGattCharacteristic cp = s == null ? null : s.getCharacteristic(CONTROL_POINT);
         if (cp == null) { wanted.clear(); return; }
-        int[] next = wanted.poll();
+        int[] next = wanted.peek();
         asking = next[0];
         askingMissed = next[1] == 1;
-        reader.reset();
+        reader.expect(asking);
         cp.setValue(PhoneAlert.request(asking));
         cp.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
-        if (!g.writeCharacteristic(cp)) { asking = -1; return; }
+        if (!g.writeCharacteristic(cp)) { asking = -1; retryFetch(); return; }
+        wanted.poll();
         final int uid = asking;
         main.postDelayed(new Runnable() {
             @Override public void run() {
@@ -284,6 +343,13 @@ final class PhoneAlerts {
                 if (gatt != null) fetchNext(gatt);
             }
         }, ANSWER_MS);
+    }
+
+    /** The stack was busy (another GATT call in flight): the same notification again shortly. */
+    private void retryFetch() {
+        main.postDelayed(new Runnable() {
+            @Override public void run() { if (gatt != null) fetchNext(gatt); }
+        }, 500);
     }
 
     private void onAnswer(BluetoothGatt g, byte[] v) {
