@@ -153,16 +153,30 @@ final class AlertBanner extends View {
         c.drawPath(path, dot);
     }
 
-    /** A phone handset, centred on 0,0, about 26 design px across: a missed call. */
+    /** A phone handset (the usual receiver outline), centred on 0,0, about 26 design px across: a missed call. */
     private void drawHandset(Canvas c) {
-        dot.setStyle(Paint.Style.STROKE);
-        dot.setStrokeWidth(6);
-        dot.setStrokeCap(Paint.Cap.ROUND);
-        glyph.set(-12, -8, 12, 16);
-        c.drawArc(glyph, 205, 130, false, dot);
         dot.setStyle(Paint.Style.FILL);
-        c.drawCircle(-11, 6, 5, dot);
-        c.drawCircle(11, 6, 5, dot);
+        c.save();
+        c.scale(1.15f, 1.15f);
+        c.translate(-12, -12);
+        path.reset();
+        path.moveTo(6.6f, 10.8f);
+        path.cubicTo(8.1f, 13.6f, 10.4f, 15.9f, 13.2f, 17.4f);
+        path.lineTo(15.4f, 15.2f);
+        path.quadTo(15.85f, 14.75f, 16.4f, 14.95f);
+        path.cubicTo(17.55f, 15.3f, 18.75f, 15.5f, 20f, 15.5f);
+        path.quadTo(21f, 15.5f, 21f, 16.5f);
+        path.lineTo(21f, 20f);
+        path.quadTo(21f, 21f, 20f, 21f);
+        path.cubicTo(10.6f, 21f, 3f, 13.4f, 3f, 4f);
+        path.quadTo(3f, 3f, 4f, 3f);
+        path.lineTo(7.5f, 3f);
+        path.quadTo(8.5f, 3f, 8.5f, 4f);
+        path.cubicTo(8.5f, 5.25f, 8.7f, 6.45f, 9.05f, 7.55f);
+        path.quadTo(9.2f, 8.2f, 8.8f, 8.6f);
+        path.close();
+        c.drawPath(path, dot);
+        c.restore();
     }
 
     /** The turn's arrow, centred on 0,0, about 64 design px across. */
