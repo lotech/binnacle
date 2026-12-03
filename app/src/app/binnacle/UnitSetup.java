@@ -64,6 +64,12 @@ final class UnitSetup {
                 LocalShell.Command.BT_VOLUME_FIX_ON, LocalShell.Command.BT_VOLUME_FIX_OFF, true, true),
         CARPLAY_CALLS("CarPlay calls",
                 LocalShell.Command.CARPLAY_CALLS_ON, LocalShell.Command.CARPLAY_CALLS_OFF, false, false),
+        /**
+         * Only Android Bluetooth: the stock module stops showing to phones (as "A007 ..." or the name
+         * set in the stock car settings), so ZLink can't connect. Off again = Restore ZLink (owner, 3 Dec).
+         */
+        STOCK_BT("Turn off the stock Bluetooth",
+                LocalShell.Command.STOCK_BT_OFF, LocalShell.Command.STOCK_BT_ON, true, false),
         /** Not a shell command: Android's own Bluetooth name, through BluetoothName (owner OK 2 Dec). */
         BT_NAME("Bluetooth name “CarPlay”", null, null, false, true);
 
@@ -102,6 +108,11 @@ final class UnitSetup {
         boolean applies(Context c) {
             switch (this) {
                 case ANDROID_BT: case BT_VOLUME_FIX: case CARPLAY_CALLS: return installed(c, XCERTPLAY);
+                // ZLink needs the stock module: offered only once Binnacle's CarPlay has shown CarPlay
+                // on this unit (owner, 3 Dec), or while it is off, so it can be turned back on. It sets
+                // the same property as ANDROID_BT (1 instead of 2), so it turns Android Bluetooth on as
+                // well; setup's one button applies ANDROID_BT first, then this
+                case STOCK_BT: return stockBtWasOff || (installed(c, XCERTPLAY) && carPlaySeen(c));   // undo even without xcertplay (Codex)
                 // only once Android Bluetooth is on (ANDROID_BT, after a restart) and still has the
                 // factory name (or ours): a name the owner chose by hand is left alone
                 case BT_NAME: return installed(c, XCERTPLAY) && btNameOffered;
@@ -127,6 +138,21 @@ final class UnitSetup {
 
     /** BluetoothName.applies() as of the last read(): it asks Android Bluetooth, which read() does off the main thread. */
     private static volatile boolean btNameOffered;
+
+    /** STOCK_BT was on at the last read(), so its switch stays offered (to turn it back on). */
+    private static volatile boolean stockBtWasOff;
+
+    /** Set once Binnacle's CarPlay has streamed on this unit (DashActivity): it works here without ZLink. */
+    static final String CARPLAY_SEEN_KEY = "carplay_seen";
+
+    static boolean carPlaySeen(Context c) {
+        return DashApp.get(c).prefs().getBoolean(CARPLAY_SEEN_KEY, false);
+    }
+
+    static void carPlayStreamed(Context c) {
+        android.content.SharedPreferences p = DashApp.get(c).prefs();
+        if (!p.getBoolean(CARPLAY_SEEN_KEY, false)) p.edit().putBoolean(CARPLAY_SEEN_KEY, true).apply();
+    }
 
     /** What is in place now. */
     static final class Status {
@@ -174,7 +200,11 @@ final class UnitSetup {
             }
             s.on.put(Change.ADB_KEEP, out.contains("adb=5555"));
             s.on.put(Change.GPS_DUMPS, out.contains("dumps=0"));
-            s.on.put(Change.ANDROID_BT, out.contains("bt=2"));
+            // 2: both radios; 1: Android Bluetooth only (STOCK_BT). Either way Android Bluetooth is on.
+            boolean androidOnly = out.contains("bt=1 ");
+            s.on.put(Change.ANDROID_BT, out.contains("bt=2 ") || androidOnly);
+            s.on.put(Change.STOCK_BT, androidOnly);
+            stockBtWasOff = androidOnly;
             s.on.put(Change.BT_VOLUME_FIX, out.contains("absvol=true"));
             s.on.put(Change.STOCK_TOASTS, out.contains("TOAST_WINDOW: ignore"));
         } catch (ConnectException e) {
@@ -194,6 +224,23 @@ final class UnitSetup {
         if (ch == Change.ANDROID_BT && !wantOn && BluetoothName.isOn()) BluetoothName.set(false);
         LocalShell.Command cmd = wantOn ? ch.on : ch.off;
         LocalShell.run(cmd);
+    }
+
+    /**
+     * For Remove Binnacle: turns the stock Bluetooth module back on (Restore ZLink) if STOCK_BT
+     * turned it off, and only then (on a unit without Android Bluetooth, the value 2 would turn
+     * that on as well). No answer at all means ADB is off, so Binnacle never turned it off.
+     * Throws if it is (or may still be) off afterwards.
+     */
+    static void restoreStockBt() throws Exception {
+        String out;
+        try {
+            LocalShell.Command cmd = LocalShell.Command.UNIT_STATUS;
+            out = LocalShell.run(cmd);
+        } catch (ConnectException e) {
+            return;
+        }
+        if (out.contains("bt=1 ")) set(Change.STOCK_BT, false);
     }
 
     /**

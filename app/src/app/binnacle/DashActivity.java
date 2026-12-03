@@ -352,6 +352,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
     private void watchCarPlayLost(int state) {
         if (state == CarPlayLink.STATE_STREAMING) {
             carplayDrew = true;
+            UnitSetup.carPlayStreamed(this);
             handler.removeCallbacks(carplayLost);
         } else if (carplayDrew && carplayMode != CARPLAY_OFF && state != CarPlayLink.STATE_PAUSED) {
             // once per loss: later states (connecting, failed) don't restart the wait
