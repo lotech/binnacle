@@ -1227,7 +1227,7 @@ public class HubActivity extends Activity {
                             return;
                         }
                         // Park only, as for updates: the dash is dark for the whole restart
-                        if (app.car.gear != CarState.GEAR_P) {
+                        if (DashApp.get(HubActivity.this).car.gear != CarState.GEAR_P) {
                             Toast.makeText(HubActivity.this, "Restart in Park", Toast.LENGTH_LONG).show();
                             return;
                         }
