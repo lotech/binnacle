@@ -72,7 +72,7 @@ final class PhoneAlerts {
     private BluetoothGatt gatt;
     private boolean running, advertising, discovering, subscribed;
     private int asking = -1;          // uid whose answer we're waiting for, or -1
-    private boolean askingMissed;
+    private boolean askingMissed, askingGone;
     private long lastDropMs;
     private int subscribeTries;
 
@@ -315,12 +315,13 @@ final class PhoneAlerts {
 
     private void onEvent(BluetoothGatt g, byte[] v) {
         if (PhoneAlert.removed(v)) {
-            // read or cleared on the phone: drop it from the queue and stop waiting for its details,
-            // so it doesn't pop up after it's gone (Codex, #197)
+            // read or cleared on the phone: drop it from the queue, and if its details are on the
+            // way, still read them to the end (so their tail isn't taken for the next answer) but
+            // don't show them, so it doesn't pop up after it's gone (Codex, #197)
             int gone = PhoneAlert.uidOf(v);
             java.util.Iterator<int[]> it = wanted.iterator();
             while (it.hasNext()) if (it.next()[0] == gone) it.remove();
-            if (asking == gone) { asking = -1; reader.reset(); fetchNext(g); }
+            if (asking == gone) askingGone = true;
             sink.onPhoneAlertGone(gone);
             return;
         }
@@ -339,6 +340,7 @@ final class PhoneAlerts {
         int[] next = wanted.peek();
         asking = next[0];
         askingMissed = next[1] == 1;
+        askingGone = false;
         reader.expect(asking);
         cp.setValue(PhoneAlert.request(asking));
         cp.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
@@ -367,7 +369,7 @@ final class PhoneAlerts {
         if (a == null) return;
         if (a.uid != asking) return;   // an answer we no longer wait for
         asking = -1;
-        sink.onPhoneAlert(a);
+        if (!askingGone) sink.onPhoneAlert(a);
         fetchNext(g);
     }
 }
