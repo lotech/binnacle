@@ -820,6 +820,8 @@ public class HubActivity extends Activity {
                                         try { if (camera) UnitSetup.set(UnitSetup.Change.STOCK_CAMERA, false); } catch (Exception e) { failed = true; }
                                         try { UnitSetup.set(UnitSetup.Change.STOCK_TOASTS, false); } catch (Exception ignored) { }
                                         try { UnitSetup.set(UnitSetup.Change.BT_NAME, false); } catch (Exception ignored) { }
+                                        // the stock Bluetooth back for ZLink (after the next restart)
+                                        try { if (UnitSetup.stockBtOff()) UnitSetup.set(UnitSetup.Change.STOCK_BT, false); } catch (Exception ignored) { }
                                         // without Binnacle nothing keeps ADB off the Wi-Fi: lock it at the next restart (audit #1).
                                         // No answer at all means ADB isn't on, so nothing is kept on either.
                                         try { UnitSetup.set(UnitSetup.Change.ADB_KEEP, false); }

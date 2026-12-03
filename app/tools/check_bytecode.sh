@@ -330,6 +330,9 @@ String:ADB_KEEP_ON
 String:ADB_LOCAL_ONLY
 String:ADB_NETWORK
 String:ANDROID_BT_OFF
+String:STOCK_BT_OFF
+String:STOCK_BT_ON
+String:su 0 setprop persist.car.use_system_bt 1 && echo BINNACLE_OK
 String:ANDROID_BT_ON
 String:BINNACLE_OK
 String:BT_AUTOCONNECT_GET

@@ -104,6 +104,13 @@ final class LocalShell {
         /** Android's own Bluetooth on beside the stock module, for wireless CarPlay. After a restart. */
         ANDROID_BT_ON("su 0 setprop persist.car.use_system_bt 2 && echo BINNACLE_OK"),
         ANDROID_BT_OFF("su 0 setprop persist.car.use_system_bt '' && echo BINNACLE_OK"),
+        /**
+         * The stock Bluetooth module (Goodocom, used by ZLink and the stock phone screens) off, so
+         * only Android Bluetooth shows to phones: the stock bt_sdk script then leaves it unloaded.
+         * After a restart. Undo: both on again (Restore ZLink).
+         */
+        STOCK_BT_OFF("su 0 setprop persist.car.use_system_bt 1 && echo BINNACLE_OK"),
+        STOCK_BT_ON("su 0 setprop persist.car.use_system_bt 2 && echo BINNACLE_OK"),
         /** Bluetooth absolute volume off: the car's stuck at 0 and audio was silent. After a restart. */
         BT_VOLUME_FIX_ON("su 0 setprop persist.bluetooth.disableabsvol true && echo BINNACLE_OK"),
         BT_VOLUME_FIX_OFF("su 0 setprop persist.bluetooth.disableabsvol '' && echo BINNACLE_OK"),

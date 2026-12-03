@@ -64,6 +64,12 @@ final class UnitSetup {
                 LocalShell.Command.BT_VOLUME_FIX_ON, LocalShell.Command.BT_VOLUME_FIX_OFF, true, true),
         CARPLAY_CALLS("CarPlay calls",
                 LocalShell.Command.CARPLAY_CALLS_ON, LocalShell.Command.CARPLAY_CALLS_OFF, false, false),
+        /**
+         * Only Android Bluetooth: the stock module stops showing to phones (as "A007 ..." or the name
+         * set in the stock car settings), so ZLink can't connect. Off again = Restore ZLink (owner, 3 Dec).
+         */
+        STOCK_BT("Turn off the stock Bluetooth",
+                LocalShell.Command.STOCK_BT_OFF, LocalShell.Command.STOCK_BT_ON, true, false),
         /** Not a shell command: Android's own Bluetooth name, through BluetoothName (owner OK 2 Dec). */
         BT_NAME("Bluetooth name “CarPlay”", null, null, false, true);
 
@@ -101,7 +107,9 @@ final class UnitSetup {
         /** Only offered where it makes sense: the CarPlay ones with Binnacle's CarPlay installed. */
         boolean applies(Context c) {
             switch (this) {
-                case ANDROID_BT: case BT_VOLUME_FIX: case CARPLAY_CALLS: return installed(c, XCERTPLAY);
+                // STOCK_BT sets the same property as ANDROID_BT (1 instead of 2), so it turns Android
+                // Bluetooth on as well; setup's one button applies ANDROID_BT first, then this
+                case ANDROID_BT: case STOCK_BT: case BT_VOLUME_FIX: case CARPLAY_CALLS: return installed(c, XCERTPLAY);
                 // only once Android Bluetooth is on (ANDROID_BT, after a restart) and still has the
                 // factory name (or ours): a name the owner chose by hand is left alone
                 case BT_NAME: return installed(c, XCERTPLAY) && btNameOffered;
@@ -174,7 +182,10 @@ final class UnitSetup {
             }
             s.on.put(Change.ADB_KEEP, out.contains("adb=5555"));
             s.on.put(Change.GPS_DUMPS, out.contains("dumps=0"));
-            s.on.put(Change.ANDROID_BT, out.contains("bt=2"));
+            // 2: both radios; 1: Android Bluetooth only (STOCK_BT). Either way Android Bluetooth is on.
+            boolean androidOnly = out.contains("bt=1 ");
+            s.on.put(Change.ANDROID_BT, out.contains("bt=2 ") || androidOnly);
+            s.on.put(Change.STOCK_BT, androidOnly);
             s.on.put(Change.BT_VOLUME_FIX, out.contains("absvol=true"));
             s.on.put(Change.STOCK_TOASTS, out.contains("TOAST_WINDOW: ignore"));
         } catch (ConnectException e) {
@@ -201,6 +212,19 @@ final class UnitSetup {
      * after turning that off failed: without root it can't be turned off, but it usually was never
      * on either. True also if this couldn't be read, to be safe.
      */
+    /**
+     * The stock Bluetooth module is off (STOCK_BT on). For Remove Binnacle, which turns it back on
+     * (Restore ZLink) only then: on a unit without Android Bluetooth that would turn it on as well.
+     */
+    static boolean stockBtOff() {
+        try {
+            LocalShell.Command cmd = LocalShell.Command.UNIT_STATUS;
+            return LocalShell.run(cmd).contains("bt=1 ");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     static boolean adbKept() {
         try {
             LocalShell.Command cmd = LocalShell.Command.UNIT_STATUS;
