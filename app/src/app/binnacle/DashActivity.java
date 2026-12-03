@@ -209,6 +209,24 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         left.card.setNowPlaying(now);
     }
 
+    /**
+     * The iPhone's latest Now playing and whether CarPlay is connected. The iPhone sends Now playing
+     * over Bluetooth as soon as that link opens, before it joins CarPlay's Wi-Fi, and keeps it up on
+     * an attempt that never connects (owner, 4 Dec: the card showed music while CarPlay was still
+     * connecting). So the card shows it only once CarPlay is connected, as the dock button's green.
+     */
+    private NowPlaying latestNowPlaying;
+    private boolean carplayConnected;
+
+    private void showNowPlaying() {
+        setNowPlaying(carplayConnected ? latestNowPlaying : null);
+    }
+
+    private void forgetNowPlaying() {
+        latestNowPlaying = null;
+        showNowPlaying();
+    }
+
     /** End CarPlay tapped while the link was down: disconnect when it comes up before this (uptime ms). */
     private long endWhenLinkedUntil;
     private static final long END_WHEN_LINKED_MS = 30_000;
@@ -216,7 +234,8 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
     private final CarPlayLink.Listener carplayListener = new CarPlayLink.Listener() {
         @Override public void onLinkChanged(boolean connected) {
             if (!connected) {
-                setNowPlaying(null);
+                carplayConnected = false;
+                forgetNowPlaying();
                 right.setRoute(null);
                 right.setCarPlayStatus(RightPanelView.CARPLAY_NONE);
             }
@@ -245,7 +264,8 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             carplay.setVideoLayout(video);
         }
         @Override public void onNowPlaying(NowPlaying now) {
-            setNowPlaying(now);
+            latestNowPlaying = now;
+            showNowPlaying();
         }
         @Override public void onRoute(Route route) {
             right.setRoute(route);
@@ -257,6 +277,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             // open (PAUSED) has ended the session until they close, so the button is plain then.
             boolean ready = state == CarPlayLink.STATE_STREAMING
                     || (state == CarPlayLink.STATE_CONNECTING && CarPlayStage.ready(stage));
+            if (ready != carplayConnected) { carplayConnected = ready; showNowPlaying(); }
             right.setCarPlayStatus(ready ? RightPanelView.CARPLAY_CONNECTED
                     : state == CarPlayLink.STATE_CONNECTING ? RightPanelView.CARPLAY_CONNECTING : RightPanelView.CARPLAY_NONE);
             watchCarPlayLost(state);
@@ -296,7 +317,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             if (carplayMode == CARPLAY_OFF) return;
             android.util.Log.i("binnacle", "CarPlay hasn't drawn for " + CARPLAY_LOST_MS / 1000 + " s; back to the dash");
             showCarPlay(CARPLAY_OFF);
-            setNowPlaying(null);
+            forgetNowPlaying();
             right.setRoute(null);
         }
     };
