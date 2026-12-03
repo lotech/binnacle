@@ -124,6 +124,7 @@ final class CarPlayAuto {
     /** The car went to sleep (screen off while parked): the next wake waits for someone again. */
     static void carSleeps() {
         someoneIn = false;
+        pending = false;   // a wake nobody came to ends here (the dash screen, if any, also stops its look)
     }
 
     private void request(String why) {
