@@ -1217,18 +1217,20 @@ public class HubActivity extends Activity {
         }, "local-shell").start();
     }
 
-    /**
-     * Pair with car (owner, 3 Dec: pairing shouldn't need Android's settings): Android's own prompt
-     * makes the dash visible to the car for two minutes (BluetoothName.pairIntent), then the user
-     * adds it from the car's Bluetooth list. Only with Binnacle's CarPlay, whose Bluetooth (the
-     * dash's Android Bluetooth) is the one the car should pair with.
-     */
     /** After a Unit setup change that needs a restart: asks, then restarts the unit (owner, 3 Dec). */
     private void confirmRestart() {
-        BinnacleDialog.show(this, "Restart the dash?", "Needed to finish this change.",
+        BinnacleDialog.show(this, "Restart the unit?", "Needed to finish this change.",
                 new String[]{"Later", "Restart"}, true, new BinnacleDialog.Choice() {
                     @Override public void chosen(int index) {
-                        if (index != 1) return;
+                        if (index != 1) {
+                            Toast.makeText(HubActivity.this, "Restart the unit to finish", Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        // Park only, as for updates: the dash is dark for the whole restart
+                        if (app.car.gear != CarState.GEAR_P) {
+                            Toast.makeText(HubActivity.this, "Restart in Park", Toast.LENGTH_LONG).show();
+                            return;
+                        }
                         new Thread(new Runnable() {
                             @Override public void run() {
                                 try {
@@ -1246,6 +1248,12 @@ public class HubActivity extends Activity {
                 });
     }
 
+    /**
+     * Pair with car (owner, 3 Dec: pairing shouldn't need Android's settings): Android's own prompt
+     * makes the dash visible to the car for two minutes (BluetoothName.pairIntent), then the user
+     * adds it from the car's Bluetooth list. Only with Binnacle's CarPlay, whose Bluetooth (the
+     * dash's Android Bluetooth) is the one the car should pair with.
+     */
     private View pairCarCard() {
         LinearLayout card = card("Pair with car", "Then add CarPlay (or A007) in the car's Bluetooth list");
         TextView b = chip("Pair");

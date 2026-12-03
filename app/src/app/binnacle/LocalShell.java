@@ -116,7 +116,7 @@ final class LocalShell {
          * needs one, after the user confirms (owner, 3 Dec). Detached and two seconds later, so the
          * marker gets back first.
          */
-        RESTART("nohup sh -c 'sleep 2; svc power reboot' >/dev/null 2>&1 & echo BINNACLE_OK"),
+        RESTART("command -v svc >/dev/null && (nohup sh -c 'sleep 2; svc power reboot' </dev/null >/dev/null 2>&1 &) && echo BINNACLE_OK"),
         /** Bluetooth absolute volume off: the car's stuck at 0 and audio was silent. After a restart. */
         BT_VOLUME_FIX_ON("su 0 setprop persist.bluetooth.disableabsvol true && echo BINNACLE_OK"),
         BT_VOLUME_FIX_OFF("su 0 setprop persist.bluetooth.disableabsvol '' && echo BINNACLE_OK"),
