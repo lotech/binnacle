@@ -70,8 +70,12 @@ final class UnitSetup {
          */
         STOCK_BT("Turn off the stock Bluetooth",
                 LocalShell.Command.STOCK_BT_OFF, LocalShell.Command.STOCK_BT_ON, true, false),
-        /** Not a shell command: Android's own Bluetooth name, through BluetoothName (owner OK 2 Dec). */
-        BT_NAME("Bluetooth name “CarPlay”", null, null, false, true);
+        /**
+         * Not a shell command: Android's own Bluetooth name, through BluetoothName (owner OK 2 Dec).
+         * Binnacle's CarPlay follows it at its next session: "CarPlay" gives it the Binnacle names
+         * (the car on the iPhone and its Wi-Fi), "A007" the old ones (owner, 3 Dec).
+         */
+        BT_NAME("Name devices naturally", null, null, false, true);
 
         final String title;
         final LocalShell.Command on, off;
