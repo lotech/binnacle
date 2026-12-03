@@ -337,7 +337,9 @@ class CarPlayEmbedService : Service() {
     /**
      * The route the iPhone is guiding to (issue #180): what 5, arg1 1 = a route (data: long
      * "distance" metres left, and when known long "remaining" seconds left, long "eta" seconds
-     * since 1970, string "destination"), arg1 0 = none. Sent when it changes.
+     * since 1970, string "destination"; API 5: the next turn as strings "turnDistance" ("300"),
+     * "turnUnits" ("m"), "turnText" and "turnRoad" and int "turnType", see Iap2Turn), arg1 0 =
+     * none. Sent when it changes.
      */
     private fun publishRoute() {
         val target = listener ?: return
@@ -350,6 +352,13 @@ class CarPlayEmbedService : Service() {
             now.timeRemainingSeconds?.let { data.putLong("remaining", it) }
             now.etaEpochSeconds?.let { data.putLong("eta", it) }
             now.destination?.let { data.putString("destination", it) }
+            now.nextTurn?.let { turn ->
+                data.putString("turnDistance", turn.distance)
+                data.putString("turnUnits", turn.units)
+                turn.type?.let { data.putInt("turnType", it) }
+                turn.description?.let { data.putString("turnText", it) }
+                turn.road?.let { data.putString("turnRoad", it) }
+            }
         }
         try {
             target.send(Message.obtain(null, MSG_ROUTE, if (now != null) 1 else 0, 0).apply { this.data = data })
@@ -450,7 +459,7 @@ class CarPlayEmbedService : Service() {
 
     companion object {
         private const val TAG = "xcertplay-embed"
-        const val API_VERSION = 4
+        const val API_VERSION = 5
         const val MSG_STATE = 1
         const val MSG_HOST_UI = 2
         const val MSG_LAYOUT = 3

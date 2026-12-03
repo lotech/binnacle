@@ -2,15 +2,120 @@ package app.binnacle;
 
 /**
  * The route the iPhone is guiding to, as xcertplay reports it (CarPlayLink, issue #180): the
- * distance left. Read only: the battery column shows it, with an estimate of the battery % at
- * arrival on short trips.
+ * distance left, and the next turn (xcertplay API 5). Read only: the battery column shows the
+ * distance, with an estimate of the battery % at arrival on short trips, and the centre's
+ * next-turn card shows the turn while CarPlay isn't on screen.
  */
 final class Route {
     /** Metres left to the destination. */
     final long distanceM;
+    /** The next turn, or null when the iPhone hasn't sent one. */
+    final Turn turn;
 
     Route(long distanceM) {
+        this(distanceM, null);
+    }
+
+    Route(long distanceM, Turn turn) {
         this.distanceM = Math.max(0, distanceM);
+        this.turn = turn;
+    }
+
+    /** Settings → Display → Next turn: the card while CarPlay is hidden (on by default). */
+    static final String NEXT_TURN_KEY = "next_turn";
+
+    /** The arrow the next-turn card draws. */
+    static final int ARROW_STRAIGHT = 0, ARROW_LEFT = 1, ARROW_RIGHT = 2, ARROW_UTURN = 3,
+            ARROW_ROUNDABOUT = 4, ARROW_ARRIVE = 5;
+
+    /**
+     * The next turn as Apple Maps sends it over CarPlay: its distance as the iPhone shows it
+     * ("300" "m"), the maneuver type (iAP2 ManeuverType: 1 left, 2 right, 13 keep left, 28 and up
+     * roundabout exits, as seen from Apple Maps, Nov 2026; 47 to 53 sharp, slight and
+     * highway changes from the published list, not seen yet), its description ("Turn
+     * left", or often just the road) and the road after it.
+     */
+    static final class Turn {
+        final String distance, units, text, road;
+        final int type;
+
+        Turn(String distance, String units, int type, String text, String road) {
+            this.distance = distance == null ? "" : distance;
+            this.units = units == null ? "" : units;
+            this.type = type;
+            this.text = text == null ? "" : text;
+            this.road = road == null ? "" : road;
+        }
+
+        /** "300 m". */
+        String distanceLine() {
+            return units.isEmpty() ? distance : distance + " " + units;
+        }
+
+        /**
+         * What to do: Apple Maps' own sentence when it sent one ("Turn left", "Merge onto 16",
+         * "Arrive at …"), else the move and the road ("Turn left · Main St").
+         */
+        String instruction() {
+            if (isSentence(text)) return text;
+            String move = move(type);
+            String where = !text.isEmpty() ? text : road;
+            if (move == null) return where;
+            return where.isEmpty() ? move : move + " · " + where;
+        }
+
+        int arrow() {
+            switch (type) {
+                case 1: case 13: case 20: case 22: case 47: case 49: case 52: return ARROW_LEFT;
+                case 2: case 14: case 21: case 23: case 48: case 50: case 53: return ARROW_RIGHT;
+                case 4: case 18: case 19: case 26: return ARROW_UTURN;
+                case 6: case 7: return ARROW_ROUNDABOUT;
+                case 10: case 12: case 24: case 25: case 27: return ARROW_ARRIVE;
+                default: return type >= 28 && type <= 46 ? ARROW_ROUNDABOUT : ARROW_STRAIGHT;
+            }
+        }
+
+        /** First words of Apple Maps' own sentences ("Turn left", "Arrive at …", "On your right: …"). */
+        private static final String[] SENTENCE_STARTS = {
+            "Turn", "Keep", "Merge", "Proceed", "Start", "Arrive", "On your", "Take", "Exit",
+            "Continue", "Make", "Head", "Go", "Enter", "At the", "Bear", "Change",
+        };
+
+        /** A whole first word only: "Enterprise Dr" is a road, not "Enter …". */
+        private static boolean isSentence(String s) {
+            for (String start : SENTENCE_STARTS) {
+                if (s.startsWith(start) && (s.length() == start.length() || !Character.isLetterOrDigit(s.charAt(start.length())))) return true;
+            }
+            return false;
+        }
+
+        /** The move for a maneuver type, or null where the description says it best. */
+        static String move(int type) {
+            switch (type) {
+                case 1: case 20: return "Turn left";
+                case 2: case 21: return "Turn right";
+                case 4: case 18: case 19: case 26: return "Make a U-turn";
+                case 6: return "Enter the roundabout";
+                case 7: return "Exit the roundabout";
+                case 8: case 22: case 23: return "Take the exit";
+                case 9: return "Take the ramp";
+                case 10: case 12: case 24: case 25: case 27: return "Arrive";
+                case 13: return "Keep left";
+                case 14: return "Keep right";
+                case 15: case 16: case 17: return "Take the ferry";
+                case 47: return "Sharp left";
+                case 48: return "Sharp right";
+                case 49: return "Bear left";
+                case 50: return "Bear right";
+                case 51: return "Change highway";
+                case 52: return "Change highway left";
+                case 53: return "Change highway right";
+                default:
+                    if (type < 28 || type > 46) return null;
+                    int exit = type - 27;
+                    return "Roundabout, " + exit + (exit == 1 ? "st" : exit == 2 ? "nd" : exit == 3 ? "rd" : "th") + " exit";
+            }
+        }
     }
 
     /**

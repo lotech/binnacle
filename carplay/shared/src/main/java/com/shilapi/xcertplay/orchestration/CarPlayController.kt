@@ -551,14 +551,13 @@ class CarPlayController(
             } catch (error: RuntimeException) {
                 debugLog("Could not decode iAP2 route guidance", error)
             }
-            if (frame.messageId == Iap2RouteGuidance.ROUTE_GUIDANCE_UPDATE) {
-                try {
-                    val next = route.update(frame)
-                    logRouteState(next)
-                    publishRoute(next, hold = !route.arrived)
-                } catch (error: RuntimeException) {
-                    debugLog("Could not read the iAP2 route", error)
-                }
+            try {
+                // 0x5201 the route, 0x5202 a maneuver on it (for the next turn)
+                val next = route.update(frame)
+                logRouteState(next)
+                publishRoute(next, hold = !route.arrived)
+            } catch (error: RuntimeException) {
+                debugLog("Could not read the iAP2 route", error)
             }
             return
         }

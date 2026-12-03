@@ -5,6 +5,7 @@ import com.shilapi.xcertplay.iap2.message.Iap2Messages
 import com.shilapi.xcertplay.iap2.message.Iap2Route
 import com.shilapi.xcertplay.iap2.message.Iap2RouteAccumulator
 import com.shilapi.xcertplay.iap2.message.Iap2RouteGuidance
+import com.shilapi.xcertplay.iap2.message.Iap2Turn
 import com.shilapi.xcertplay.iap2.wire.Iap2Frame
 import com.shilapi.xcertplay.iap2.wire.Iap2ParameterList
 import com.shilapi.xcertplay.transport.Iap2IdentificationClient
@@ -148,6 +149,37 @@ class Iap2RouteGuidanceTest {
         assertEquals(Iap2Route(400), routes.update(Iap2Messages.buildRaw(0x5201) { raw(4, ByteArray(0)); u32(7, 400L) }))
         routes.reset()
         assertNull(routes.update(Iap2Messages.buildRaw(0x5201) { u32(7, 500L) }))
+    }
+
+    @Test
+    fun theNextTurnIsTheFirstListedManeuver() {
+        val routes = Iap2RouteAccumulator()
+        routes.update(Iap2Messages.buildRaw(0x5202) { u16(1, 3); string(2, "Main St"); u8(3, 1); string(4, "Main St") })
+        routes.update(Iap2Messages.buildRaw(0x5202) { u16(1, 4); string(2, "Turn right"); u8(3, 2); string(4, "") })
+        // as Apple Maps sends it: the distance as shown, its units (2 = m), then maneuvers 3 and 4
+        val route = routes.update(Iap2Messages.buildRaw(0x5201) {
+            u8(1, 1); u32(7, 9_000L); string(11, "300"); u8(12, 2); raw(13, byteArrayOf(0, 3, 0, 4))
+        })
+        assertEquals(Iap2Turn("300", "m", 1, "Main St", "Main St"), route?.nextTurn)
+        // the next one up, and a maneuver the iPhone hasn't described yet gives no turn
+        assertEquals(Iap2Turn("1.2", "km", 2, "Turn right", null),
+            routes.update(Iap2Messages.buildRaw(0x5201) { string(11, "1.2"); u8(12, 0); raw(13, byteArrayOf(0, 4)) })?.nextTurn)
+        assertNull(routes.update(Iap2Messages.buildRaw(0x5201) { raw(13, byteArrayOf(0, 9)) })?.nextTurn)
+        // an empty list (Apple Maps' first frame) gives none, and the route itself stays
+        val none = routes.update(Iap2Messages.buildRaw(0x5201) { raw(13, ByteArray(0)) })
+        assertEquals(9_000L, none?.distanceMetres)
+        assertNull(none?.nextTurn)
+        // a partial maneuver update keeps the rest; the next maneuver without its distance has none yet
+        routes.update(Iap2Messages.buildRaw(0x5202) { u16(1, 4); u8(3, 14) })
+        assertNull(routes.update(Iap2Messages.buildRaw(0x5201) { raw(13, byteArrayOf(0, 4)) })?.nextTurn)
+        assertEquals(Iap2Turn("80", "m", 14, "Turn right", null),
+            routes.update(Iap2Messages.buildRaw(0x5201) { string(11, "80"); u8(12, 2) })?.nextTurn)
+        // a new route (loading) starts its maneuvers afresh
+        routes.update(Iap2Messages.buildRaw(0x5201) { u8(1, 3) })
+        assertNull(routes.update(Iap2Messages.buildRaw(0x5201) { u8(1, 1); string(11, "80"); u8(12, 2); raw(13, byteArrayOf(0, 4)) })?.nextTurn)
+        // "no route" clears the maneuvers too
+        routes.update(Iap2Messages.buildRaw(0x5201) { u8(1, 0) })
+        assertNull(routes.update(Iap2Messages.buildRaw(0x5201) { u8(1, 1); u32(7, 50L); raw(13, byteArrayOf(0, 3)) })?.nextTurn)
     }
 
     private fun parameters(frame: Iap2Frame) = Iap2ParameterList.parse(frame.payload).asList()
