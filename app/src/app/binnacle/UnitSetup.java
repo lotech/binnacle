@@ -112,7 +112,7 @@ final class UnitSetup {
                 // on this unit (owner, 3 Dec), or while it is off, so it can be turned back on. It sets
                 // the same property as ANDROID_BT (1 instead of 2), so it turns Android Bluetooth on as
                 // well; setup's one button applies ANDROID_BT first, then this
-                case STOCK_BT: return installed(c, XCERTPLAY) && (carPlaySeen(c) || stockBtWasOff);
+                case STOCK_BT: return stockBtWasOff || (installed(c, XCERTPLAY) && carPlaySeen(c));   // undo even without xcertplay (Codex)
                 // only once Android Bluetooth is on (ANDROID_BT, after a restart) and still has the
                 // factory name (or ours): a name the owner chose by hand is left alone
                 case BT_NAME: return installed(c, XCERTPLAY) && btNameOffered;
