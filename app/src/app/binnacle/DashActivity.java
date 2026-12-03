@@ -33,6 +33,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
     private DashApp app;
     private LeftPanelView left;
     private CentreView centre;
+    private AlertBanner banner;
     private CameraPane camera;
     /** CarPlay in the dash's own window (xcertplay's service), when xcertplay allows it. */
     private CarPlayLink carplayLink;
@@ -131,6 +132,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
                 carplay.layout(ci, ci, w - ci, h - ci);
                 camera.layout(inset, inset, w - inset, h - inset);
                 centre.attentionOverlay.layout(0, 0, w, h);
+                banner.layout(0, 0, w, h);
                 if (carplayMode != CARPLAY_FULL) { centreW = w - 2 * inset; centreH = h - 2 * inset; }
                 noteCarPlaySizes();   // declared before CarPlay is first shown
             }
@@ -139,6 +141,8 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         centreFrame.addView(carplay);      // below the camera: the camera covers CarPlay, its sound goes on
         centreFrame.addView(camera);
         centreFrame.addView(centre.attentionOverlay);   // above the camera
+        banner = new AlertBanner(this, app);
+        centreFrame.addView(banner);                    // phone notifications, on top of it all
         root.addView(centreFrame, new LinearLayout.LayoutParams(0, -1, 1920f - 2 * Style.SIDE_W));
         root.addView(right, new LinearLayout.LayoutParams(0, -1, Style.SIDE_W));
         setContentView(root);
@@ -691,6 +695,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
                 break;
             case 11:
                 followFrontCam();                  // gear: close the camera in Park
+                banner.invalidate();               // the message text shows only in Park
                 left.invalidate();
                 centre.invalidate();
                 right.invalidate();
@@ -712,6 +717,9 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             case 2:
             case DashApp.HEADING_CHANGED:      // GPS compass, top right of the centre window
                 centre.invalidate();
+                break;
+            case DashApp.PHONE_ALERT_CHANGED:  // phone notification banner over the centre
+                banner.invalidate();
                 break;
             case DashApp.LOGGER_CHANGED:       // logger badge (centre) and eye (beside the Wi-Fi icon)
                 centre.invalidate();

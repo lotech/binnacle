@@ -293,6 +293,10 @@ public class HubActivity extends Activity {
                     // Bluetooth and has its own auto-connect above, so only shown without it (owner, 1 Dec)
                     btAutoConnectCard(UnitSetup.installed(this, UnitSetup.XCERTPLAY)),
                     switchCard("Pause Wi-Fi scans during CarPlay", "Stops music and call stutter away from home", WifiScans.KEY, WifiScans.DEFAULT),
+                    // the iPhone's notifications over Bluetooth LE (PhoneAlerts, owner OK 3 Dec): the
+                    // iPhone knows the dash from Binnacle's CarPlay pairing, so only offered with it
+                    UnitSetup.installed(this, UnitSetup.XCERTPLAY)
+                            ? switchCard("Phone notifications", "Messages and missed calls from the iPhone", PhoneAlerts.KEY, false) : null,
                     actionCard("End CarPlay", null,
                             "End CarPlay", LocalShell.Command.END_CARPLAY)))); break;
             case 2: {
