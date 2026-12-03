@@ -1217,10 +1217,10 @@ public class HubActivity extends Activity {
         }, "local-shell").start();
     }
 
-    /** After Name devices naturally: the iPhone and the car keep the old names until they pair again. */
+    /** After Name devices naturally: an iPhone set up with the old CarPlay names needs to connect again. */
     private void namesChanged() {
-        BinnacleDialog.show(this, "Pair again",
-                "On the iPhone, forget the car in CarPlay settings and connect again. In the car, remove the dash and use Pair with car.",
+        BinnacleDialog.show(this, "Connect the iPhone again",
+                "If CarPlay doesn't connect, forget the car in the iPhone's CarPlay settings and connect again.",
                 new String[]{"OK"}, true, new BinnacleDialog.Choice() {
                     @Override public void chosen(int index) { }
                 });

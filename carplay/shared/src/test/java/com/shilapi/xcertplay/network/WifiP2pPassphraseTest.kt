@@ -80,8 +80,8 @@ class WifiP2pPassphraseTest {
         assertEquals(null, namesFollowingBluetooth("DIRECT-Binnacle-", false, "A007"))
         // already following: nothing to save
         assertEquals(null, namesFollowingBluetooth("DIRECT-Binnacle-", true, "CarPlay"))
-        // already Binnacle by hand or new install: start following so the switch can undo it
-        assertEquals("DIRECT-Binnacle-" to true, namesFollowingBluetooth("DIRECT-Binnacle-", false, "CarPlay"))
+        // already Binnacle (a new install): left alone, so going back to "A007" keeps them too
+        assertEquals(null, namesFollowingBluetooth("DIRECT-Binnacle-", false, "CarPlay"))
         // Bluetooth off, or a name the owner chose: no change
         assertEquals(null, namesFollowingBluetooth("DIRECT-xcertplay", false, null))
         assertEquals(null, namesFollowingBluetooth("DIRECT-xcertplay", true, "My dash"))
