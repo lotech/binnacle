@@ -2,7 +2,8 @@
 # ABSOLUTE RULE: this app never sends anything to the CAN bus or the MCU. It only receives.
 # Dash-local writes (a setting or property on the unit itself) are allowed only when the owner has
 # approved that exact change, and only as a pinned LocalShell command below (CLAUDE.md), or the one
-# pinned Android API exception in 6c (BluetoothName).
+# pinned Android API exception in 6c (BluetoothName). PhoneAlerts (6d) talks Bluetooth LE to the
+# iPhone only (its notification feed), never to the car.
 # This guard runs before every build (build.sh) and fails it if the source could write to the car.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -277,12 +278,13 @@ grep -qxF '    private static String target(Context c, boolean carplay) {' "$U" 
 [ "$(grep -c 'createSession(' "$U")" = 1 ] || bad "Updater may create exactly one install session"
 grep -nE '\.uninstall\(|setInstallerPackageName|setInstallReason|setGrantedRuntimePermissions|setWhitelistedRestrictedPermissions' "$U" && bad "Updater may only install this app (above)"
 
-# 6c. BluetoothName (owner OK 2 Dec): the only Bluetooth use. It reads the dash's Bluetooth name and
+# 6c. BluetoothName (owner OK 2 Dec): one of two Bluetooth uses (PhoneAlerts, 6d). It reads the dash's Bluetooth name and
 #     whether the radio is on, and renames it between the two fixed names, nothing else (no enable,
 #     disable, scan, pair, connect or profile). check_bytecode.sh pins the same calls.
 B=src/app/binnacle/BluetoothName.java
+P=src/app/binnacle/PhoneAlerts.java
 for f in $(grep -rlE 'android\.bluetooth|Bluetooth(Adapter|Manager|Device|Gatt|Socket|Profile|LeScanner|LeAdvertiser)' src); do
-  [ "$f" = "$B" ] || bad "Bluetooth used outside BluetoothName: $f"
+  [ "$f" = "$B" ] || [ "$f" = "$P" ] || bad "Bluetooth used outside BluetoothName and PhoneAlerts: $f"
 done
 grep -qxF '    static final String FACTORY = "A007";' "$B" && grep -qxF '    static final String NAME = "CarPlay";' "$B" || bad "BluetoothName's names changed"
 [ "$(grep -c 'setName(' "$B")" = 1 ] && grep -qxF '        if (!a.setName(to)) throw new IllegalStateException("Android refused the name");' "$B" \
@@ -291,6 +293,32 @@ grep -qxF '    static final String FACTORY = "A007";' "$B" && grep -qxF '    sta
     && [ "$(grep -cE '(^|[^A-Za-z0-9_.])(to|now|FACTORY|NAME) *[-+]?= ' "$B")" = 4 ] \
     || bad "BluetoothName may only rename between FACTORY and NAME, and only from one of them"
 grep -nE '\.(enable|disable|setScanMode|startDiscovery|cancelDiscovery|getProfileProxy|listenUsing[A-Za-z]*|getRemoteDevice|getBondedDevices|getBluetoothLe[A-Za-z]*|startLeScan|factoryReset)\(' "$B" && bad "BluetoothName may only read and rename (above)"
+
+# 6d. PhoneAlerts (owner OK 3 Dec): the iPhone's notification feed (ANCS) over Bluetooth LE. It may
+#     advertise, link to the iPhone, subscribe to the two feeds (one pinned descriptor write) and ask
+#     for a notification's app, title and message (one pinned Control Point write, ANCS command 0
+#     from PhoneAlert.request). Never command 2 (act on a notification), never pair, scan, rename,
+#     turn Bluetooth on or off, serve data, or log what a notification says. check_bytecode.sh pins
+#     the same calls.
+A=src/app/binnacle/PhoneAlert.java
+grep -nE '\.(enable|disable|setName|createBond|removeBond|cancelBondProcess|setPin|setPairingConfirmation|setPasskey|startDiscovery|cancelDiscovery|setScanMode|getProfileProxy|listenUsing[A-Za-z]*|createRfcomm[A-Za-z]*|createL2cap[A-Za-z]*|createInsecure[A-Za-z]*|getBluetoothLeScanner|startScan|startLeScan|addService|sendResponse|notifyCharacteristicChanged|readCharacteristic|readDescriptor|requestMtu|requestConnectionPriority|beginReliableWrite|executeReliableWrite|setPreferredPhy|getBondedDevices|getRemoteDevice|factoryReset)\(' "$P" \
+    && bad "PhoneAlerts may only advertise, link, subscribe and ask for a notification (above)"
+[ "$(grep -c 'writeCharacteristic(' "$P")" = 1 ] && grep -qxF '        if (!g.writeCharacteristic(cp)) { asking = -1; retryFetch(); return; }' "$P" \
+    || bad "PhoneAlerts: exactly one Control Point write, in fetchNext"
+[ "$(grep -c 'setValue(' "$P")" = 2 ] && grep -qxF '        cp.setValue(PhoneAlert.request(asking));' "$P" \
+    && grep -qxF '        d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);' "$P" \
+    || bad "PhoneAlerts may only write PhoneAlert.request() and the subscribe value"
+[ "$(grep -c 'writeDescriptor(' "$P")" = 1 ] || bad "PhoneAlerts: exactly one descriptor write (subscribe)"
+[ "$(grep -rn 'PhoneAlert\.request(' src | wc -l | tr -d ' ')" = 1 ] || bad "PhoneAlert.request() used outside PhoneAlerts.fetchNext"
+grep -qxF '    static final int GET_NOTIFICATION_ATTRIBUTES = 0;' "$A" \
+    && grep -qxF '            (byte) GET_NOTIFICATION_ATTRIBUTES,' "$A" \
+    && [ "$(grep -c 'GET_NOTIFICATION_ATTRIBUTES' "$A")" = 4 ] \
+    || bad "PhoneAlert.request must start with ANCS command 0 (GetNotificationAttributes)"
+grep -nE 'android\.bluetooth|Log\.|SharedPreferences|File|Writer|OutputStream' "$A" && bad "PhoneAlert holds no Bluetooth and keeps nothing (above)"
+grep -n 'Log\.' "$P" | grep -vE '^[0-9]+: *Log\.[iw]\(TAG, "[^"\\]*"\);$' && bad "PhoneAlerts logs fixed text only, one call per line, never a notification (above)"
+grep -nE 'SharedPreferences|File|Writer|OutputStream' "$P" && bad "PhoneAlerts keeps nothing (above)"
+grep -nE 'System\.(out|err)|Log\.|printStackTrace' src/app/binnacle/AlertBanner.java "$A" && bad "the banner and PhoneAlert never log (above)"
+grep -nE 'System\.(out|err)|printStackTrace' "$P" && bad "PhoneAlerts logs only through Log with fixed text (above)"
 
 [ $fail -eq 0 ] && echo "check_readonly: OK (receive-only: IMcuService register/unregister only)"
 exit $fail

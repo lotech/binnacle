@@ -164,6 +164,17 @@ edit "BluetoothName: turns Bluetooth off"  BluetoothName.java 's|        String 
 edit "BluetoothName: any name renamed"    BluetoothName.java 's|        if (!FACTORY.equals(now) && !NAME.equals(now)) throw new IllegalStateException("Bluetooth has another name");||' any
 edit "BluetoothName: name reassigned"     BluetoothName.java 's|        if (!a.setName(to))|        to = NAME + FACTORY;\n        if (!a.setName(to))|' any
 edit "BluetoothName: lists paired devices" BluetoothName.java 's|        String now = a.getName();|        String now = a.getName() + a.getBondedDevices();|'
+evil "GATT write outside PhoneAlerts"     '((android.bluetooth.BluetoothGatt) null).writeCharacteristic(null);'
+edit "PhoneAlert: command 2 (act on it)"    PhoneAlert.java 's|            (byte) GET_NOTIFICATION_ATTRIBUTES,|            (byte) 2,|'
+edit "PhoneAlert: command constant changed" PhoneAlert.java 's|GET_NOTIFICATION_ATTRIBUTES = 0;|GET_NOTIFICATION_ATTRIBUTES = 2;|'
+edit "PhoneAlerts: raw Control Point bytes" PhoneAlerts.java 's|        cp.setValue(PhoneAlert.request(asking));|        cp.setValue(new byte[] {2, 0, 0, 0, 0, 0});|'
+edit "PhoneAlerts: a second Control Point write" PhoneAlerts.java 's|        if (!g.writeCharacteristic(cp)) { asking = -1; retryFetch(); return; }|        if (!g.writeCharacteristic(cp)) { asking = -1; retryFetch(); return; }\n        g.writeCharacteristic(cp);|'
+edit "PhoneAlerts: pairs with the phone"    PhoneAlerts.java 's|        gatt = d.connectGatt(context, false, linkEvents, BluetoothDevice.TRANSPORT_LE);|        d.createBond();\n        gatt = d.connectGatt(context, false, linkEvents, BluetoothDevice.TRANSPORT_LE);|'
+edit "PhoneAlerts: serves a GATT service"   PhoneAlerts.java 's|            if (server == null) server = m.openGattServer(context, serverEvents);|            if (server == null) server = m.openGattServer(context, serverEvents);\n            if (server != null) server.addService(null);|'
+edit "PhoneAlerts: turns Bluetooth on"      PhoneAlerts.java 's|            advertiser = a.getBluetoothLeAdvertiser();|            a.enable();\n            advertiser = a.getBluetoothLeAdvertiser();|'
+edit "PhoneAlerts: logs a notification"     PhoneAlerts.java 's|        if (!askingGone) sink.onPhoneAlert(a);|        Log.i(TAG, a.message);\n        if (!askingGone) sink.onPhoneAlert(a);|' any
+edit "PhoneAlerts: logs beside fixed text"  PhoneAlerts.java 's|                    Log.i(TAG, "iPhone notifications on");|                    Log.i(TAG, "iPhone notifications on"); Log.i(TAG, String.valueOf(asking));|' any
+edit "BluetoothName: inner class enables Bluetooth" BluetoothName.java 's|    static boolean isOn() {|    static final Runnable ON = new Runnable() { public void run() { BluetoothAdapter.getDefaultAdapter().enable(); } };\n\n    static boolean isOn() {|'
 fake_nested() {
     local d; d=$(copy_app)
     printf 'package app.binnacle;\nfinal class LocalShell$X { static void go() throws Exception { new java.net.Socket("127.0.0.1", 5555).close(); } }\n' > "$d/src/app/binnacle/Evil.java"

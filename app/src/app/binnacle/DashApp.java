@@ -133,6 +133,7 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
         AdbFirewall.apply(prefs);   // the unit's ADB off the Wi-Fi unless Network ADB is on
         AdbFirewall.watchScreen(this, prefs);
         stockCameraFallback();      // revoking the camera permission restarts the app, so this catches it
+        updatePhoneAlerts();
         registerReceiver(new android.content.BroadcastReceiver() {
             // the car waking: catch a Home or permission change before the first Drive
             @Override public void onReceive(android.content.Context c, android.content.Intent i) { stockCameraFallback(); }
@@ -149,6 +150,73 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
             @Override public void run() { CarPacks.removeLegacy(DashApp.this); }
         }, "car-pack-cleanup").start();
     }
+
+    // ---- phone notifications (PhoneAlerts, owner OK 3 Dec): a banner over the centre ----
+
+    /** onCarChanged code: a phone notification appeared or went. */
+    public static final int PHONE_ALERT_CHANGED = -6;
+    /** How long the banner stays (unless the phone says it was read first). */
+    static final long PHONE_ALERT_MS = 8000;
+    private PhoneAlerts phoneAlerts;
+    private PhoneAlert phoneAlert;
+    private long phoneAlertUntil;
+
+    private void updatePhoneAlerts() {
+        // with Binnacle's CarPlay only (the iPhone knows the dash from its pairing; the switch shows only then)
+        boolean on = prefs.getBoolean(PhoneAlerts.KEY, false) && UnitSetup.installed(this, UnitSetup.XCERTPLAY);
+        if (on && phoneAlerts == null) {
+            phoneAlerts = new PhoneAlerts(this, phoneAlertSink);
+            phoneAlerts.start();
+        } else if (!on && phoneAlerts != null) {
+            phoneAlerts.stop();
+            phoneAlerts = null;
+            clearPhoneAlert();
+        }
+    }
+
+    private final PhoneAlerts.Sink phoneAlertSink = new PhoneAlerts.Sink() {
+        @Override public void onPhoneAlert(PhoneAlert a) {
+            phoneAlert = a;
+            phoneAlertUntil = android.os.SystemClock.uptimeMillis() + PHONE_ALERT_MS;
+            main.removeCallbacks(phoneAlertEnd);
+            main.postDelayed(phoneAlertEnd, PHONE_ALERT_MS);
+            for (Listener l : listeners) l.onCarChanged(PHONE_ALERT_CHANGED);
+        }
+        @Override public void onPhoneAlertGone(int uid) {
+            if (phoneAlert != null && phoneAlert.uid == uid) clearPhoneAlert();   // read on the phone
+        }
+    };
+
+    private final Runnable phoneAlertEnd = new Runnable() {
+        @Override public void run() { clearPhoneAlert(); }
+    };
+
+    private void clearPhoneAlert() {
+        main.removeCallbacks(phoneAlertEnd);
+        if (phoneAlert == null) return;
+        phoneAlert = null;   // nothing kept once the banner is gone
+        for (Listener l : listeners) l.onCarChanged(PHONE_ALERT_CHANGED);
+    }
+
+    /** Demo data: a sample banner every 20 s, a message then a missed call (for screenshots and checks). */
+    private int demoAlerts;
+    private final Runnable demoAlert = new Runnable() {
+        @Override public void run() {
+            if (!demo) return;
+            boolean missed = demoAlerts++ % 2 == 1;
+            phoneAlertSink.onPhoneAlert(missed ? new PhoneAlert(-2, "Phone", "Sam Taylor", "", true)
+                    : new PhoneAlert(-1, "Messages", "Sam Taylor", "On my way, there in 10 min. Want anything from the shop?", false));
+            main.postDelayed(this, 20_000);
+        }
+    };
+
+    /** The notification on show, or null. */
+    PhoneAlert phoneAlert() {
+        return phoneAlert != null && android.os.SystemClock.uptimeMillis() < phoneAlertUntil ? phoneAlert : null;
+    }
+
+    /** A tap on the banner. */
+    void dismissPhoneAlert() { clearPhoneAlert(); }
 
     // ---- the optional drive logger must never run unnoticed: the dash always shows a badge ----
 
@@ -274,6 +342,8 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
         // app installed it is always the live feed, which retries until the service answers.
         demo = prefs.getBoolean("demo", false) || !CanFeed.installed(this);
         if (demo) feed = new DemoFeed(this);
+        main.removeCallbacks(demoAlert);
+        if (demo) main.postDelayed(demoAlert, 5000);
         else if (CanAppCheck.allowed(this, prefs)) feed = new CanFeed(this, this);
         else feed = untestedCanApp;   // a CAN app build not known to number its methods as expected
         lastMessageMs = android.os.SystemClock.elapsedRealtime();   // give a new feed STALE_MS to speak
@@ -673,6 +743,7 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
         if ("text_size".equals(key)) applyTextSize();
         if ("autopilot_rainbow".equals(key)) rainbowRoad = prefs.getBoolean(key, false);
         if ("theme".equals(key)) updateTheme(true);
+        if (PhoneAlerts.KEY.equals(key)) updatePhoneAlerts();
         if ("drive_side".equals(key) || "car_model".equals(key) || "car_colour".equals(key)) reloadArt();
         for (Listener l : listeners) l.onCarChanged(-1);
     }
