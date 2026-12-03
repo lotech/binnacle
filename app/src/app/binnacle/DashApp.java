@@ -198,6 +198,18 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
         for (Listener l : listeners) l.onCarChanged(PHONE_ALERT_CHANGED);
     }
 
+    /** Demo data: a sample banner every 20 s, a message then a missed call (for screenshots and checks). */
+    private int demoAlerts;
+    private final Runnable demoAlert = new Runnable() {
+        @Override public void run() {
+            if (!demo) return;
+            boolean missed = demoAlerts++ % 2 == 1;
+            phoneAlertSink.onPhoneAlert(missed ? new PhoneAlert(-2, "Phone", "Sam Taylor", "", true)
+                    : new PhoneAlert(-1, "Messages", "Sam Taylor", "On my way, there in 10 min. Want anything from the shop?", false));
+            main.postDelayed(this, 20_000);
+        }
+    };
+
     /** The notification on show, or null. */
     PhoneAlert phoneAlert() {
         return phoneAlert != null && android.os.SystemClock.uptimeMillis() < phoneAlertUntil ? phoneAlert : null;
@@ -330,6 +342,8 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
         // app installed it is always the live feed, which retries until the service answers.
         demo = prefs.getBoolean("demo", false) || !CanFeed.installed(this);
         if (demo) feed = new DemoFeed(this);
+        main.removeCallbacks(demoAlert);
+        if (demo) main.postDelayed(demoAlert, 5000);
         else if (CanAppCheck.allowed(this, prefs)) feed = new CanFeed(this, this);
         else feed = untestedCanApp;   // a CAN app build not known to number its methods as expected
         lastMessageMs = android.os.SystemClock.elapsedRealtime();   // give a new feed STALE_MS to speak
