@@ -26,7 +26,7 @@ final class AlertBanner extends View {
     private final Paint card = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG),
             dot = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint head = new TextPaint(Paint.ANTI_ALIAS_FLAG), body = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF box = new RectF();
+    private final RectF box = new RectF(), glyph = new RectF();
     private final Paint arrow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private float scale = 1;
@@ -98,14 +98,17 @@ final class AlertBanner extends View {
         c.scale(scale, scale);
         c.drawRoundRect(box, 22, 22, card);
         c.drawRoundRect(box, 22, 22, edge);
-        float x = box.left + 26, textW = box.right - 24 - (x + 22);
-        c.drawCircle(x + 6, box.top + 33, 7, dot);
+        float x = box.left + 26, textW = box.right - 24 - (x + 40);
+        c.save();
+        c.translate(x + 13, box.top + 33);
+        if (a.missedCall) drawHandset(c); else drawBubble(c);
+        c.restore();
         String who = a.sender.isEmpty() ? "New message" : a.sender;
         String line = a.missedCall ? "Missed call · " + who : (a.app.isEmpty() ? who : a.app + " · " + who);
-        c.drawText(TextUtils.ellipsize(line, head, textW, TextUtils.TruncateAt.END).toString(), x + 22, box.top + 42, head);
+        c.drawText(TextUtils.ellipsize(line, head, textW, TextUtils.TruncateAt.END).toString(), x + 40, box.top + 42, head);
         if (showText) {
             String msg = a.message.replace('\n', ' ');
-            c.drawText(TextUtils.ellipsize(msg, body, textW, TextUtils.TruncateAt.END).toString(), x + 22, box.top + 80, body);
+            c.drawText(TextUtils.ellipsize(msg, body, textW, TextUtils.TruncateAt.END).toString(), x + 40, box.top + 80, body);
         }
         c.restore();
     }
@@ -134,6 +137,45 @@ final class AlertBanner extends View {
         float x = box.left + 118, textW = box.right - 24 - x;
         c.drawText(TextUtils.ellipsize(t.distanceLine(), head, textW, TextUtils.TruncateAt.END).toString(), x, box.top + 48, head);
         c.drawText(TextUtils.ellipsize(t.instruction(), body, textW, TextUtils.TruncateAt.END).toString(), x, box.top + 84, body);
+        c.restore();
+    }
+
+    /** A filled speech bubble, centred on 0,0, about 26 design px across: a message (owner, 3 Dec). */
+    private void drawBubble(Canvas c) {
+        dot.setStyle(Paint.Style.FILL);
+        glyph.set(-13, -11, 13, 7);
+        c.drawRoundRect(glyph, 7, 7, dot);
+        path.reset();
+        path.moveTo(-7, 5);
+        path.lineTo(-10, 13);
+        path.lineTo(1, 6);
+        path.close();
+        c.drawPath(path, dot);
+    }
+
+    /** A phone handset (the usual receiver outline), centred on 0,0, about 26 design px across: a missed call. */
+    private void drawHandset(Canvas c) {
+        dot.setStyle(Paint.Style.FILL);
+        c.save();
+        c.scale(1.15f, 1.15f);
+        c.translate(-12, -12);
+        path.reset();
+        path.moveTo(6.6f, 10.8f);
+        path.cubicTo(8.1f, 13.6f, 10.4f, 15.9f, 13.2f, 17.4f);
+        path.lineTo(15.4f, 15.2f);
+        path.quadTo(15.85f, 14.75f, 16.4f, 14.95f);
+        path.cubicTo(17.55f, 15.3f, 18.75f, 15.5f, 20f, 15.5f);
+        path.quadTo(21f, 15.5f, 21f, 16.5f);
+        path.lineTo(21f, 20f);
+        path.quadTo(21f, 21f, 20f, 21f);
+        path.cubicTo(10.6f, 21f, 3f, 13.4f, 3f, 4f);
+        path.quadTo(3f, 3f, 4f, 3f);
+        path.lineTo(7.5f, 3f);
+        path.quadTo(8.5f, 3f, 8.5f, 4f);
+        path.cubicTo(8.5f, 5.25f, 8.7f, 6.45f, 9.05f, 7.55f);
+        path.quadTo(9.2f, 8.2f, 8.8f, 8.6f);
+        path.close();
+        c.drawPath(path, dot);
         c.restore();
     }
 
