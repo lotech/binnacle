@@ -2,6 +2,8 @@ package app.binnacle;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
@@ -12,7 +14,8 @@ import android.view.View;
 import java.util.Locale;
 
 /**
- * The swipe card: tyres, efficiency, parking sensors, and Now playing while CarPlay plays. The
+ * The swipe card: tyres, efficiency, parking sensors, Now playing while CarPlay plays, and
+ * Navigation while Apple Maps guides (owner, 4 Dec). The
  * right column always has one; the left column has a second one while the big dial is in the
  * centre (the owner, 15 Nov). A page never shows on both at once: while both cards are up, the
  * one chosen less recently (by a swipe or a pin) steps on to the next free page.
@@ -21,12 +24,15 @@ import java.util.Locale;
  * maps that frame onto its own rect (Canvas translate and scale) and hands touches over in the
  * same frame.
  *
- * Pages left to right: tyres, efficiency, parking sensors, Now playing (owner, 5 Nov: sensors next
- * to Now playing, so switching between the two doesn't slide past the others). Automatic choice on
+ * Pages left to right: tyres, efficiency, parking sensors, Now playing, Navigation (owner, 5 Nov:
+ * sensors next to Now playing, so switching between the two doesn't slide past the others); Now
+ * playing and Navigation are only there while they have something to show. Automatic choice on
  * the right: sensors whenever the car isn't driving (below 10 km/h, or speed not known yet: the
  * dash nearly always starts parked, and tyre pressures only arrive once driving), tyres while
- * driving, or Now playing while CarPlay in the centre window plays something; on the left: Now
- * playing while CarPlay plays, efficiency otherwise. That automatic choice is only the starting
+ * driving, or, while CarPlay is in the centre window, Navigation during a route and Now playing
+ * while something plays; on the left: Now playing while CarPlay plays, efficiency otherwise (the
+ * left card is only up while CarPlay is hidden, when the next-turn card over the centre already
+ * shows the turn). That automatic choice is only the starting
  * point: a swipe moves one page and keeps it, across drives and restarts (the owner, 30 Nov: the
  * cards should change only when the user changes them). Each layout keeps its own choice: one
  * card (the right card alone: CarPlay in the centre, or the compact dial on the left) and two
@@ -38,7 +44,7 @@ import java.util.Locale;
 final class SwipeCard {
 
     static final float X0 = 24, X1 = 316, CARD_TOP = 262, CARD_BOTTOM = 594;
-    static final int PAGE_TYRES = 0, PAGE_EFFICIENCY = 1, PAGE_SENSORS = 2, PAGE_MEDIA = 3, PAGES = 4;
+    static final int PAGE_TYRES = 0, PAGE_EFFICIENCY = 1, PAGE_SENSORS = 2, PAGE_MEDIA = 3, PAGE_NAV = 4, PAGES = 5;
 
     private final View host;
     private final DashApp app;
@@ -139,7 +145,30 @@ final class SwipeCard {
         host.invalidate();
     }
 
-    /** CarPlay fills the centre window (DashActivity): the right card takes Now playing while it plays. */
+    /** The route Apple Maps is guiding to; the Navigation page is there only while this isn't null. */
+    private Route route;
+
+    void setRoute(Route next) {
+        route = next;
+        host.invalidate();
+    }
+
+    /** Resumes CarPlay's playback (DashActivity: a media key to the iPhone). */
+    interface Player {
+        /** CarPlay would take a play key now (its session is up). */
+        boolean canPlay();
+        void play();
+    }
+
+    /** Plays paused music again: a tap on the paused Now playing page. */
+    private Player player;
+
+    void setPlayer(Player p) { player = p; }
+
+    /** CarPlay's state changed (whether it takes a play key): redraws the play button. */
+    void carPlayChanged() { host.invalidate(); }
+
+    /** CarPlay fills the centre window (DashActivity): the right card takes Navigation or Now playing. */
     private boolean carplayCentre;
 
     void setCarPlayCentre(boolean on) {
@@ -148,27 +177,46 @@ final class SwipeCard {
         host.invalidate();
     }
 
-    /** Pages there are now: Now playing only while CarPlay plays something. */
-    private int pageCount() {
-        return nowPlaying != null ? PAGES : PAGE_MEDIA;
+    /** Whether a page is there now: Now playing while CarPlay plays something, Navigation during a route. */
+    private boolean available(int page) {
+        if (page == PAGE_MEDIA) return nowPlaying != null;
+        if (page == PAGE_NAV) return route != null;
+        return page >= 0 && page < PAGES;
+    }
+
+    /** The pages there are now, in order (filled by pages()). */
+    private final int[] visible = new int[PAGES];
+
+    /** Fills [visible] and returns how many pages there are. */
+    private int pages() {
+        int n = 0;
+        for (int p = 0; p < PAGES; p++) if (available(p)) visible[n++] = p;
+        return n;
+    }
+
+    /** Where [page] is among the pages there now, or -1. */
+    private int indexOf(int page, int n) {
+        for (int i = 0; i < n; i++) if (visible[i] == page) return i;
+        return -1;
     }
 
     /** The page this card would show on its own. */
     private int wanted() {
-        int count = pageCount();   // a pin or swipe to Now playing waits while nothing plays
-        int pinned = pinned();
-        if (pinned >= 0 && pinned < count) return pinned;
-        if (left) return count > PAGE_MEDIA ? PAGE_MEDIA : PAGE_EFFICIENCY;
+        int pinned = pinned();   // a pin or swipe to Now playing or Navigation waits while it has nothing
+        if (pinned >= 0 && available(pinned)) return pinned;
+        if (left) return available(PAGE_MEDIA) ? PAGE_MEDIA : PAGE_EFFICIENCY;
         // CarPlay in the centre hides the left card, Now playing's home: the right card shows it
-        // meanwhile (in-car, 16 Nov: it was nowhere on the dash), and goes back when CarPlay does
-        if (carplayCentre && count > PAGE_MEDIA) return PAGE_MEDIA;
+        // meanwhile (in-car, 16 Nov: it was nowhere on the dash), and goes back when CarPlay does.
+        // A route comes first there (owner, 4 Dec): the next-turn card over the centre is hidden
+        // while CarPlay is on screen, which may well be showing music rather than the map
+        if (carplayCentre && available(PAGE_NAV)) return PAGE_NAV;
+        if (carplayCentre && available(PAGE_MEDIA)) return PAGE_MEDIA;
         return car.speedKmh() >= 10 ? PAGE_TYRES : PAGE_SENSORS;
     }
 
     private boolean chosen() {
-        int count = pageCount();
         int pinned = pinned();
-        return pinned >= 0 && pinned < count;
+        return pinned >= 0 && available(pinned);
     }
 
     /** True if this card keeps the page when both want the same one. */
@@ -201,10 +249,14 @@ final class SwipeCard {
 
     /** The next page round the loop in direction dir, skipping the page the other card shows. */
     private int step(int from, int dir, int skip) {
-        int n = pageCount(), p = from;
-        for (int i = 0; i < n; i++) {
-            p = ((p + dir) % n + n) % n;
-            if (p != skip) return p;
+        // a page that went since the last draw (the route ended, the music went): from the page
+        // the card shows now instead, so a swipe never keeps a page that isn't there
+        if (!available(from)) from = page();
+        int n = pages(), i = indexOf(from, n);
+        if (i < 0) return from;
+        for (int k = 0; k < n; k++) {
+            i = ((i + dir) % n + n) % n;
+            if (visible[i] != skip) return visible[i];
         }
         return from;
     }
@@ -235,7 +287,7 @@ final class SwipeCard {
     /** Only an indicator: a small, quiet pin while a page is kept (the owner, 3 Nov: subtler, smaller). */
     private void drawPin(Canvas c) {
         // shown whenever this layout keeps a page, even one that waits (Now playing while nothing
-        // plays): the pin and the hold that drops it always go together
+        // plays, Navigation without a route): the pin and the hold that drops it always go together
         if (pinned() < 0) return;
         c.save();
         c.scale(PIN_SCALE, PIN_SCALE, PIN_X, PIN_Y);
@@ -247,16 +299,34 @@ final class SwipeCard {
     private float cardPos = Float.NaN;    // set on the first draw (negative is a valid looped position)
     private long cardLastMs;
     private boolean cardMoving;
+    /** The page the card last settled on: the same page stays put when pages come or go around it. */
+    private int settledPage = -1;
+    /** The pages there were at the last draw, one bit each: positions in the loop change with them. */
+    private int drawnPages = -1;
 
     /**
      * Draws the card in its frame. It slides between its pages over CARD_SLIDE_MS per page when it
      * switches, by itself or by a swipe (the owner, 29 Oct).
      */
     void draw(Canvas c) {
-        int page = cardPage();
-        int count = pageCount();
+        int pageId = cardPage();
+        int count = pages();
+        int page = Math.max(0, indexOf(pageId, count));   // position in the loop of pages there now
+        int mask = 0;
+        for (int i = 0; i < count; i++) mask |= 1 << visible[i];
         long now = SystemClock.uptimeMillis();
-        if (Float.isNaN(cardPos)) cardPos = page;    // no slide on the first frame
+        // no slide on the first frame, nor when a page comes or goes beside the one showing (Now
+        // playing appearing moves Navigation one place along, but it is the same page). Pages that
+        // change mid-slide leave the slide's place meaningless in the new order: it ends there and then
+        boolean reordered = mask != drawnPages && drawnPages != -1;
+        drawnPages = mask;
+        if (Float.isNaN(cardPos) || (!cardMoving && pageId == settledPage) || (reordered && cardMoving)) {
+            cardPos = page;
+            cardMoving = false;
+        } else if (reordered) {
+            int was = indexOf(settledPage, count);   // the settled page's new place, slid from there
+            cardPos = was >= 0 ? was : page;
+        }
         // the pages loop (owner, 5 Nov): slide the short way round, from last to first included
         float goal = page;
         while (goal - cardPos > count / 2f) goal -= count;
@@ -276,32 +346,33 @@ final class SwipeCard {
         float pos = base + f * f * (3 - 2 * f), width = X1 - X0;
         c.save();
         c.clipRect(r);
-        for (int p = 0; p < count; p++) {
-            float d = p - pos;
+        for (int i = 0; i < count; i++) {
+            float d = i - pos;
             while (d >= count / 2f) d -= count;      // the page's nearest copy round the loop
             while (d < -count / 2f) d += count;
             float off = d * width;
             if (Math.abs(off) >= width) continue;
             c.save();
             c.translate(off, 0);
+            int p = visible[i];
             if (p == PAGE_SENSORS) drawSensorCard(c);
             else if (p == PAGE_TYRES) drawTyres(c);
             else if (p == PAGE_EFFICIENCY) drawEfficiency(c);
-            else drawNowPlaying(c);
+            else if (p == PAGE_MEDIA) drawNowPlaying(c);
+            else drawNavigation(c);
             c.restore();
         }
         c.restore();
-        pageDots(c, page);
+        pageDots(c, page, count);
         drawPin(c);
         cardMoving = cardPos != goal;
         if (cardMoving) host.postInvalidateOnAnimation();
-        else cardPos = page;                         // settled: back inside 0..count-1
+        else { cardPos = page; settledPage = pageId; }   // settled: back inside 0..count-1
     }
 
-    /** Page dots at the bottom of the card: which page is showing. */
-    private void pageDots(Canvas c, int page) {
+    /** Page dots at the bottom of the card: which page is showing (its place among [count]). */
+    private void pageDots(Canvas c, int page, int count) {
         float cx = (X0 + X1) / 2f;
-        int count = pageCount();
         for (int p = 0; p < count; p++) {
             dot.setColor(p == page ? Style.FG : Style.DIM);
             c.drawCircle(cx + (p - (count - 1) / 2f) * 14, CARD_BOTTOM - 12, 3.5f, dot);
@@ -356,6 +427,11 @@ final class SwipeCard {
                 if (Math.abs(x - swipeX) > SWIPE_MIN && Math.abs(x - swipeX) > Math.abs(y - swipeY)) {
                     int next = step(shownPage, x < swipeX ? 1 : -1, otherPage());   // the pages loop round
                     setPinned(next, touchMulti);                    // kept for this layout
+                } else if (Math.hypot(x - swipeX, y - swipeY) <= SWIPE_MIN / 2 && shownPage == PAGE_MEDIA
+                        && playable() && !cardMoving) {
+                    // a tap on paused music plays it again (owner, 4 Dec)
+                    host.playSoundEffect(android.view.SoundEffectConstants.CLICK);
+                    player.play();
                 }
                 swipeX = Float.NaN;
                 return true;
@@ -510,38 +586,153 @@ final class SwipeCard {
         c.drawText(tyreUnit(), x, y + 22, tyreLbl);
     }
 
+    /**
+     * The music is paused and a tap can play it: the iPhone takes media controls (its media
+     * remote is up) and CarPlay's session takes keys. Otherwise the page is grey with no button.
+     */
+    private boolean playable() {
+        NowPlaying np = nowPlaying;
+        return np != null && !np.playing && np.controls && player != null && player.canPlay();
+    }
+
     // Now playing page layout (design px): a big cover, then title and artist (owner, 5 Nov: no
-    // progress bar or buttons, the cover gets the room)
+    // progress bar or buttons, the cover gets the room). Paused (owner, 4 Dec): the cover in grey
+    // under a play button, the words dimmed; a tap plays it again
     private static final float ART = 224, ART_TOP = CARD_TOP + 16, NP_TITLE_Y = CARD_TOP + 270,
             NP_ARTIST_Y = CARD_TOP + 296;
     private final Paint npTitle = Style.text(Style.BODY_BOLD, 21, Style.FG, Paint.Align.CENTER);
     private final Paint npArtist = Style.text(Style.BODY, 17, Style.MUTED, Paint.Align.CENTER);
     private final Paint npArtBg = Style.fill(Style.PANEL2), npNote = Style.stroke(Style.DIM, 5);
     private final Path npClip = new Path();
+    private final Paint greyArt = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+    {
+        ColorMatrix grey = new ColorMatrix();
+        grey.setSaturation(0);
+        greyArt.setColorFilter(new ColorMatrixColorFilter(grey));
+    }
+    private final Paint playDisc = Style.fill(Style.FG), playMark = Style.fill(Style.PANEL2);
+    private static final float PLAY_R = 38;
 
-    /** Now playing (CarPlay): the cover, title and artist. */
+    /** Now playing (CarPlay): the cover, title and artist; grey with a play button while paused. */
     private void drawNowPlaying(Canvas c) {
         NowPlaying np = nowPlaying;
         if (np == null) return;
-        float cx = (X0 + X1) / 2f;
+        boolean paused = !np.playing;
+        float cx = (X0 + X1) / 2f, artCy = ART_TOP + ART / 2;
         r.set(cx - ART / 2, ART_TOP, cx + ART / 2, ART_TOP + ART);
         if (np.art != null) {
             c.save();
             npClip.reset();
             npClip.addRoundRect(r, 12, 12, Path.Direction.CW);
             c.clipPath(npClip);
-            c.drawBitmap(np.art, null, r, bmp);
+            Paint p = paused ? greyArt : bmp;
+            p.setAlpha(paused ? 110 : 255);
+            c.drawBitmap(np.art, null, r, p);
             c.restore();
         } else {
+            npArtBg.setAlpha(paused ? 140 : 255);
             c.drawRoundRect(r, 12, 12, npArtBg);
-            musicNote(c, cx, ART_TOP + ART / 2);
+            if (!paused) musicNote(c, cx, artCy);
+        }
+        if (paused && playable()) {
+            // a play button over the cover: the theme's text colour, the mark cut out in the card's
+            playDisc.setColor(Style.FG);
+            playDisc.setAlpha(230);
+            c.drawCircle(cx, artCy, PLAY_R, playDisc);
+            playMark.setColor(Style.PANEL2);
+            path.reset();
+            path.moveTo(cx - 11, artCy - 17);
+            path.lineTo(cx + 18, artCy);
+            path.lineTo(cx - 11, artCy + 17);
+            path.close();
+            c.drawPath(path, playMark);
         }
         float textW = X1 - X0 - 28;
         Style.size(npTitle, 21);
+        npTitle.setColor(paused ? Style.MUTED : Style.FG);
         c.drawText(ellipsize(np.title.isEmpty() ? np.app : np.title, npTitle, textW), cx, NP_TITLE_Y, npTitle);
         Style.size(npArtist, 17);
+        npArtist.setColor(Style.MUTED);    // not DIM while paused: too faint to read (about 2:1)
         String by = np.artist.isEmpty() ? np.album : np.artist;
         if (!by.isEmpty()) c.drawText(ellipsize(by, npArtist, textW), cx, NP_ARTIST_Y, npArtist);
+    }
+
+    // Navigation page layout (design px): the turn's arrow, its distance and what to do, then a
+    // line under it with the arrival time and what is left of the route
+    private static final float NAV_ARROW_Y = CARD_TOP + 64, NAV_DIST_Y = CARD_TOP + 152,
+            NAV_TEXT_Y = CARD_TOP + 184, NAV_TEXT_GAP = 24, NAV_RULE_Y = CARD_TOP + 232,
+            NAV_ARRIVE_Y = CARD_TOP + 268, NAV_LEFT_Y = CARD_TOP + 296;
+    private final Paint navArrow = Style.stroke(Style.ACCENT, 8);
+    { navArrow.setStrokeCap(Paint.Cap.ROUND); navArrow.setStrokeJoin(Paint.Join.ROUND); }
+    private final Paint navDist = Style.text(Style.BODY_BOLD, 34, Style.FG, Paint.Align.CENTER);
+    private final Paint navText = Style.text(Style.BODY, 19, Style.FG, Paint.Align.CENTER);
+    private final Paint navArrive = Style.text(Style.BODY_BOLD, 22, Style.FG, Paint.Align.CENTER);
+    private final Paint navLeft = Style.text(Style.BODY, 18, Style.MUTED, Paint.Align.CENTER);
+    private final java.util.Date navEta = new java.util.Date();
+    /** The unit's 12 or 24-hour clock (a change of either rebuilds the dash). */
+    private java.text.DateFormat timeFormat;
+
+    /**
+     * Navigation (Apple Maps over CarPlay, owner 4 Dec): the next turn as the next-turn card has it
+     * ("300 m", "Turn left" over "Main St", the arrow), then "Arrive 14:32" and "12 km · 18 min". With
+     * no turn yet, the distance left and where it goes take the turn's place.
+     */
+    private void drawNavigation(Canvas c) {
+        Route rt = route;
+        if (rt == null) return;
+        float cx = (X0 + X1) / 2f, textW = X1 - X0 - 32;
+        String km = Route.distanceText(Units.distance(app, rt.distanceM / 1000.0)) + " " + Units.distLabel(app);
+        Route.Turn t = rt.turn;
+        c.save();
+        c.translate(cx, NAV_ARROW_Y);
+        navArrow.setColor(Style.ACCENT);
+        Icons.turnArrow(c, t != null ? t.arrow() : Route.ARROW_ARRIVE, path, navArrow);
+        c.restore();
+        String head = t != null ? t.distanceLine() : km;
+        // the move, then the road under it, as the next-turn card has them (owner, 4 Dec)
+        String what = t != null ? t.action() : rt.destination, place = t != null ? t.place() : "";
+        Style.size(navDist, 34);
+        navDist.setColor(Style.FG);
+        Style.fit(navDist, head, textW);
+        c.drawText(head, cx, NAV_DIST_Y, navDist);
+        Style.size(navText, 19);
+        navText.setColor(Style.FG);
+        String[] lines = place.isEmpty() ? twoLines(what, navText, textW)
+                : new String[] {ellipsize(what, navText, textW), ellipsize(place, navText, textW)};
+        c.drawText(lines[0], cx, NAV_TEXT_Y, navText);
+        if (!lines[1].isEmpty()) c.drawText(lines[1], cx, NAV_TEXT_Y + NAV_TEXT_GAP, navText);
+
+        line.setColor(Style.LINE);
+        c.drawRect(X0 + 28, NAV_RULE_Y - 0.75f, X1 - 28, NAV_RULE_Y + 0.75f, line);
+        long eta = rt.arriveMs;
+        String left = t != null ? km : "";
+        String time = Route.timeLeftText(rt.remainingS);
+        if (!time.isEmpty()) left = left.isEmpty() ? time : left + " · " + time;
+        float leftY = NAV_LEFT_Y;
+        if (eta > 0) {
+            navEta.setTime(eta);
+            if (timeFormat == null) timeFormat = android.text.format.DateFormat.getTimeFormat(host.getContext());
+            String arrive = "Arrive " + timeFormat.format(navEta);
+            Style.size(navArrive, 22);
+            navArrive.setColor(Style.FG);
+            c.drawText(ellipsize(arrive, navArrive, textW), cx, NAV_ARRIVE_Y, navArrive);
+        } else {
+            leftY = (NAV_ARRIVE_Y + NAV_LEFT_Y) / 2;     // the one line left takes the middle
+        }
+        if (!left.isEmpty()) {
+            Style.size(navLeft, 18);
+            navLeft.setColor(Style.MUTED);
+            c.drawText(ellipsize(left, navLeft, textW), cx, leftY, navLeft);
+        }
+    }
+
+    /** [text] on at most two lines of [maxW], broken between words; the second ellipsized. */
+    private static String[] twoLines(String text, Paint p, float maxW) {
+        if (p.measureText(text) <= maxW) return new String[] {text, ""};
+        int n = p.breakText(text, true, maxW, null);
+        int cut = text.lastIndexOf(' ', n);
+        if (cut <= 0) cut = n;                       // one long word: break inside it
+        return new String[] {text.substring(0, cut).trim(), ellipsize(text.substring(cut).trim(), p, maxW)};
     }
 
     private void musicNote(Canvas c, float x, float y) {

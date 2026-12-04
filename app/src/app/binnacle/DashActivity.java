@@ -79,6 +79,8 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         right = new RightPanelView(this, app);
         right.setDockListener(this);
         SwipeCard.link(left.card, right.card);          // a page shows in one column at a time
+        left.card.setPlayer(resumeCarPlay);
+        right.card.setPlayer(resumeCarPlay);
         centre.setDialListener(new CentreView.DialListener() {
             @Override public void onDialShown(float shown) { left.onDialShown(shown); }
         });
@@ -243,6 +245,34 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
     /** The route CarPlay last sent, or null: its next turn shows over the centre while CarPlay is hidden. */
     private Route latestRoute;
 
+    /** The route for the battery line, both cards' Navigation page and the next-turn card (null: none). */
+    private void setRoute(Route route) {
+        latestRoute = route;
+        right.setRoute(route);
+        right.card.setRoute(route);
+        left.card.setRoute(route);
+        refreshTurn();
+    }
+
+    /**
+     * A tap on paused music (the Now playing page): CarPlay's play media key through CarPlayLink's
+     * existing key call (ICarPlayEmbed sendKey, as the steering wheel's play button uses while
+     * CarPlay is on screen; no new call to xcertplay). Also from the left card, while CarPlay is
+     * behind the dial: the tap is on CarPlay's own music, so it goes to CarPlay there too.
+     */
+    private final SwipeCard.Player resumeCarPlay = new SwipeCard.Player() {
+        @Override public boolean canPlay() {
+            return carplayLink.state() == CarPlayLink.STATE_STREAMING;
+        }
+
+        @Override public void play() {
+            long t = SystemClock.uptimeMillis();
+            if (carplayLink.key(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY, 0))) {
+                carplayLink.key(new KeyEvent(t, t, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY, 0));
+            }
+        }
+    };
+
     /**
      * The next-turn card (owner, 3 Dec): only while CarPlay isn't on screen (it shows the turn
      * itself) and the camera isn't up, and with Display → Next turn on. Also checked after every
@@ -266,9 +296,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             if (!connected) {
                 carplayConnected = false;
                 forgetNowPlaying();
-                right.setRoute(null);
-                latestRoute = null;
-                refreshTurn();
+                setRoute(null);
                 right.setCarPlayStatus(RightPanelView.CARPLAY_NONE);
             }
             else XcertplayLocation.restore();     // after a reboot or an xcertplay update, before CarPlay starts
@@ -300,9 +328,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             showNowPlaying();
         }
         @Override public void onRoute(Route route) {
-            right.setRoute(route);
-            latestRoute = route;
-            refreshTurn();
+            setRoute(route);
         }
         @Override public void onCarPlayState(int state, String stage) {
             carplay.showState(state, stage);
@@ -312,6 +338,8 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             boolean ready = state == CarPlayLink.STATE_STREAMING
                     || (state == CarPlayLink.STATE_CONNECTING && CarPlayStage.ready(stage));
             if (ready != carplayConnected) { carplayConnected = ready; showNowPlaying(); }
+            right.card.carPlayChanged();    // the paused page's play button needs a streaming session
+            left.card.carPlayChanged();
             right.setCarPlayStatus(ready ? RightPanelView.CARPLAY_CONNECTED
                     : state == CarPlayLink.STATE_CONNECTING ? RightPanelView.CARPLAY_CONNECTING : RightPanelView.CARPLAY_NONE);
             watchCarPlayLost(state);
@@ -351,8 +379,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             if (carplayMode == CARPLAY_OFF) return;
             android.util.Log.i("binnacle", "CarPlay hasn't drawn for " + CARPLAY_LOST_MS / 1000 + " s; back to the dash");
             forgetNowPlaying();
-            right.setRoute(null);
-            latestRoute = null;     // before the dash comes back, so no stale turn shows on it
+            setRoute(null);         // before the dash comes back, so no stale turn shows on it
             showCarPlay(CARPLAY_OFF);
         }
     };

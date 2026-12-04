@@ -140,4 +140,61 @@ final class Icons {
         R.set(cx - w * 0.36f, cy - h * 0.2f, cx + w * 0.36f, cy + h * 0.22f);
         c.drawRoundRect(R, w * 0.2f, w * 0.2f, stroke);
     }
+
+    /**
+     * A next-turn arrow (Route.ARROW_*), centred on 0,0, about 64 design px across, in [arrow]'s
+     * stroke; shared by the next-turn card and the swipe card's Navigation page. It may flip the
+     * canvas (a left turn), so callers save and restore around it.
+     */
+    static void turnArrow(Canvas c, int kind, Path path, Paint arrow) {
+        path.reset();
+        switch (kind) {
+            case Route.ARROW_LEFT:
+            case Route.ARROW_RIGHT:
+                if (kind == Route.ARROW_LEFT) c.scale(-1, 1);
+                path.moveTo(-22, 32);
+                path.lineTo(-22, 2);
+                path.quadTo(-22, -14, -6, -14);
+                path.lineTo(26, -14);
+                path.moveTo(10, -31);
+                path.lineTo(27, -14);
+                path.lineTo(10, 3);
+                break;
+            case Route.ARROW_UTURN:
+                path.moveTo(14, 32);
+                path.lineTo(14, -8);
+                path.quadTo(14, -28, -4, -28);
+                path.quadTo(-22, -28, -22, -8);
+                path.lineTo(-22, 14);
+                path.moveTo(-36, 0);
+                path.lineTo(-22, 15);
+                path.lineTo(-8, 0);
+                break;
+            case Route.ARROW_ROUNDABOUT:
+                // in at the bottom, round the ring, out at the top (a circle with a diagonal
+                // arrow read as the male sign, owner 4 Dec)
+                c.drawCircle(0, 7, 14, arrow);      // a clear ring, the arrowhead well above it
+                path.moveTo(0, 32);
+                path.lineTo(0, 21);
+                path.moveTo(0, -7);
+                path.lineTo(0, -31);
+                path.moveTo(-9, -22);
+                path.lineTo(0, -31);
+                path.lineTo(9, -22);
+                break;
+            case Route.ARROW_ARRIVE:
+                c.drawCircle(0, -8, 16, arrow);
+                path.moveTo(0, 8);
+                path.lineTo(0, 32);
+                break;
+            default:
+                path.moveTo(0, 32);
+                path.lineTo(0, -30);
+                path.moveTo(-17, -13);
+                path.lineTo(0, -31);
+                path.lineTo(17, -13);
+                break;
+        }
+        c.drawPath(path, arrow);
+    }
 }

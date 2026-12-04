@@ -96,7 +96,10 @@ final class CarPlayLink implements ServiceConnection {
                 } else if (m.what == MSG_ROUTE) {
                     android.os.Bundle d = m.peekData();
                     long metres = d != null ? d.getLong("distance", -1) : -1;
-                    listener.onRoute(m.arg1 == 1 && metres >= 0 ? new Route(metres, turn(d)) : null);
+                    listener.onRoute(m.arg1 == 1 && metres >= 0
+                            ? new Route(metres, turn(d), d.getLong("remaining", -1), d.getLong("eta", -1),
+                                    d.getString("destination"))
+                            : null);
                 }
             }
         });

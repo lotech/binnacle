@@ -4,21 +4,49 @@ package app.binnacle;
  * The route the iPhone is guiding to, as xcertplay reports it (CarPlayLink, issue #180): the
  * distance left, and the next turn (xcertplay API 5). Read only: the battery column shows the
  * distance, with an estimate of the battery % at arrival on short trips, and the centre's
- * next-turn card shows the turn while CarPlay isn't on screen.
+ * next-turn card shows the turn while CarPlay isn't on screen, and the swipe card's Navigation
+ * page shows the turn, the time of arrival and what is left (SwipeCard).
  */
 final class Route {
     /** Metres left to the destination. */
     final long distanceM;
     /** The next turn, or null when the iPhone hasn't sent one. */
     final Turn turn;
+    /** Seconds left, and the arrival time in seconds since 1970; -1 when the iPhone hasn't said. */
+    final long remainingS, etaS;
+    /** Where the route goes ("Home", a place or an address), or "". */
+    final String destination;
+    /**
+     * When the trip ends (ms since 1970): the iPhone's arrival time, else the time left counted
+     * from when this message came, so it holds still between messages; -1 when neither is known.
+     */
+    final long arriveMs;
 
     Route(long distanceM) {
         this(distanceM, null);
     }
 
     Route(long distanceM, Turn turn) {
+        this(distanceM, turn, -1, -1, null);
+    }
+
+    Route(long distanceM, Turn turn, long remainingS, long etaS, String destination) {
         this.distanceM = Math.max(0, distanceM);
         this.turn = turn;
+        this.remainingS = remainingS >= 0 ? remainingS : -1;
+        this.etaS = etaS > 0 ? etaS : -1;
+        this.destination = destination == null ? "" : destination.trim();
+        this.arriveMs = this.etaS > 0 ? this.etaS * 1000
+                : this.remainingS >= 0 ? System.currentTimeMillis() + this.remainingS * 1000 : -1;
+    }
+
+    /** Time left for the navigation card: "1 min" (never "0"), "18 min", "1 h 5 min", "2 h"; "" when unknown. */
+    static String timeLeftText(long seconds) {
+        if (seconds < 0) return "";
+        long min = Math.max(1, Math.round(seconds / 60.0));
+        if (min < 60) return min + " min";
+        long h = min / 60, m = min % 60;
+        return m == 0 ? h + " h" : h + " h " + m + " min";
     }
 
     /** Settings → Display → Next turn: the card while CarPlay is hidden (on by default). */
