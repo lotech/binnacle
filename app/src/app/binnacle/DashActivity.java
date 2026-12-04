@@ -144,6 +144,11 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         centreFrame.addView(centre.attentionOverlay);   // above the camera
         banner = new AlertBanner(this, app);
         centreFrame.addView(banner);                    // phone notifications, on top of it all
+        banner.setOnAlertTap(new Runnable() {           // a tapped notification brings up CarPlay to deal with it (owner, 4 Dec)
+            @Override public void run() {
+                if (carplayMode == CARPLAY_OFF && carplayLink.state() == CarPlayLink.STATE_STREAMING) showCarPlay(CARPLAY_CENTRE);
+            }
+        });
         root.addView(centreFrame, new LinearLayout.LayoutParams(0, -1, 1920f - 2 * Style.SIDE_W));
         root.addView(right, new LinearLayout.LayoutParams(0, -1, Style.SIDE_W));
         setContentView(root);

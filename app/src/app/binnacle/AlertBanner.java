@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.os.SystemClock;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.MotionEvent;
@@ -15,11 +16,17 @@ import android.view.View;
  * centre window, over the dash's own view (not over CarPlay, which shows them itself, or the
  * camera, after which a held one shows; owner, 3 Dec). "Messages · Sam", plus the message itself
  * only in Park (owner: no reading while driving). Goes after DashApp.PHONE_ALERT_MS, when the
- * phone says it was read, or on a tap. Touches outside the card fall through to what's below.
+ * phone says it was read, or on a tap, which also brings up CarPlay when it is connected (owner,
+ * 4 Dec). Touches outside the card fall through to what's below.
  *
  * Between notifications the same place shows the next turn of an Apple Maps route while CarPlay
  * isn't on screen (owner, 3 Dec): "300 m" over "Turn left · Main St", with an arrow. It only
  * shows; touches go through it.
+ *
+ * The card sits over the speed dial, so it is raised off it: the lighter panel colour, a shadow
+ * and an accent-tinted edge (owner, 4 Dec: it blended into the dial). It fades in and out, and
+ * from one turn or notification to the next, in about a sixth of a second each way (owner, 4 Dec:
+ * the directions snapped on and off); a new distance to the same turn changes in place.
  */
 final class AlertBanner extends View {
     private final DashApp app;
@@ -37,6 +44,12 @@ final class AlertBanner extends View {
      * itself, and the camera stays clear (owner, 3 Dec: no double notifications).
      */
     private boolean dashView = true;
+    private final BannerFade fade = new BannerFade();
+    private long lastFrame;
+    /** Called on a tap on a notification (it is dismissed too); null for none. */
+    private Runnable onAlertTap;
+
+    void setOnAlertTap(Runnable r) { onAlertTap = r; }
 
     void setDashView(boolean on) {
         if (on == dashView) return;
@@ -53,7 +66,7 @@ final class AlertBanner extends View {
         super(c);
         this.app = app;
         edge.setStyle(Paint.Style.STROKE);
-        edge.setStrokeWidth(1.5f);
+        edge.setStrokeWidth(2);
         head.setTypeface(Style.BODY_BOLD);
         body.setTypeface(Style.BODY);
         arrow.setStyle(Paint.Style.STROKE);
@@ -75,19 +88,38 @@ final class AlertBanner extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
-        PhoneAlert a = alert();
-        if (a == null) {
-            if (turn != null) drawTurn(c, turn);
-            return;
-        }
+        Object want = alert();
+        if (want == null) want = turn;
+        long now = SystemClock.uptimeMillis();
+        float dt = lastFrame == 0 ? 0 : Math.min(BannerFade.FADE_MS, now - lastFrame);
+        fade.step(want, dt);
+        boolean settled = fade.settled(want);
+        lastFrame = settled ? 0 : now;
+        if (!settled) postInvalidateOnAnimation();
+        Object shown = fade.shown;
+        float level = fade.level;
+        if (shown == null || level <= 0) return;
+        int save = level < 1 ? c.saveLayerAlpha(0, 0, getWidth(), getHeight(), Math.round(255 * level)) : c.save();
+        c.translate(0, (1 - level) * -10 * getHeight() / Style.DESIGN_H);   // a small drop as it comes in
+        if (shown instanceof PhoneAlert) drawAlert(c, (PhoneAlert) shown); else drawTurn(c, (Route.Turn) shown);
+        c.restoreToCount(save);
+    }
+
+    /** The raised card both kinds share (owner, 4 Dec: lifted off the dial). */
+    private void drawCard(Canvas c) {
+        card.setColor(Style.PANEL2);
+        card.setShadowLayer(18, 0, 6, Style.light ? 0x55000000 : 0xcc000000);
+        edge.setColor(CentreView.lerpColor(Style.LINE, Style.ACCENT, 0.45f));
+        c.drawRoundRect(box, 22, 22, card);
+        c.drawRoundRect(box, 22, 22, edge);
+    }
+
+    private void drawAlert(Canvas c, PhoneAlert a) {
         boolean parked = app.car.gear == CarState.GEAR_P && app.car.speedKmh() < 1;
         boolean showText = parked && !a.message.isEmpty() && !a.missedCall;
         scale = getHeight() / Style.DESIGN_H;
         float w = getWidth() / scale, cw = Math.min(w - 28 - 80, 760), h = showText ? 104 : 66;
         box.set((w - cw) / 2, 30, (w + cw) / 2, 30 + h);
-        card.setColor(Style.PANEL);
-        card.setAlpha(245);
-        edge.setColor(Style.LINE);
         dot.setColor(a.missedCall ? Style.BAD : Style.ACCENT);
         head.setColor(Style.FG);
         body.setColor(Style.MUTED);
@@ -96,8 +128,7 @@ final class AlertBanner extends View {
 
         c.save();
         c.scale(scale, scale);
-        c.drawRoundRect(box, 22, 22, card);
-        c.drawRoundRect(box, 22, 22, edge);
+        drawCard(c);
         float x = box.left + 26, textW = box.right - 24 - (x + 40);
         c.save();
         c.translate(x + 13, box.top + 33);
@@ -117,9 +148,6 @@ final class AlertBanner extends View {
         scale = getHeight() / Style.DESIGN_H;
         float w = getWidth() / scale, cw = Math.min(w - 28 - 80, 760);
         box.set((w - cw) / 2, 30, (w + cw) / 2, 134);
-        card.setColor(Style.PANEL);
-        card.setAlpha(245);
-        edge.setColor(Style.LINE);
         arrow.setColor(Style.ACCENT);
         head.setColor(Style.FG);
         body.setColor(Style.FG);
@@ -128,8 +156,7 @@ final class AlertBanner extends View {
 
         c.save();
         c.scale(scale, scale);
-        c.drawRoundRect(box, 22, 22, card);
-        c.drawRoundRect(box, 22, 22, edge);
+        drawCard(c);
         c.save();
         c.translate(box.left + 62, box.centerY());
         drawArrow(c, t.arrow());
@@ -231,11 +258,12 @@ final class AlertBanner extends View {
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
-        if (alert() == null) return false;
+        if (alert() == null || !(fade.shown instanceof PhoneAlert)) return false;
         boolean on = box.contains(e.getX() / scale, e.getY() / scale);
         if (!on) return false;
         if (e.getAction() == MotionEvent.ACTION_UP) {
             app.dismissPhoneAlert();
+            if (onAlertTap != null) onAlertTap.run();
             performClick();
         }
         return true;

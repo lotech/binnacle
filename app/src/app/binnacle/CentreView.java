@@ -145,7 +145,7 @@ public class CentreView extends View {
     private float reportedDial = -1;
     private final SpeedDial dial = SpeedDial.big();
     /** The dial's digits centre in the window box (design px of the 1212 x 692 box); the ring sits lower (SpeedDial.big). */
-    private static final float DIAL_X = 606, DIAL_Y = 328;
+    private static final float DIAL_X = 606, DIAL_Y = 340;   // 328 until 4 Dec (owner: a little lower, under the banner)
     /** The STOP sign's centre beside the dial's digits (digits: 247 px, baseline DIAL_Y + 22). */
     private static final float STOP_BESIDE_DX = 190, STOP_BESIDE_DY = -64;
 
@@ -792,7 +792,7 @@ public class CentreView extends View {
      * own colour behind it, Drive and Reverse only, faded with the hand-over. Shader cached.
      */
     private void drawScrim(Canvas c, float alpha) {
-        float cx = box.left + DIAL_X, cy = box.top + 280;
+        float cx = box.left + DIAL_X, cy = box.top + DIAL_Y - 48;
         if (scrimShader == null || scrimX != cx || scrimY != cy || scrimColour != Style.SCREEN) {
             int base = Style.SCREEN & 0x00ffffff;
             scrimShader = new RadialGradient(cx, cy, 340,
