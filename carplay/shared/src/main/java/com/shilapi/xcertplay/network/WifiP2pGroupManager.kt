@@ -119,13 +119,25 @@ internal fun usesBinnacleNames(context: Context, followDash: Boolean = false): B
 }
 
 /**
- * Android Bluetooth's name, or null if it is off, can't be read or the Binnacle dash isn't
- * installed (only its Unit setup sets these names; one a user typed by hand is left alone).
+ * Android Bluetooth's name, or null if it is off, can't be read or the Binnacle dash has never
+ * linked up with this app (only its Unit setup sets these names; one a user typed by hand on a
+ * unit without the dash is left alone). The dash installs as a head-unit package name this app
+ * may not name, so it is known by its bind instead ([markDashLinked]).
  */
 private fun dashBluetoothName(context: Context): String? = runCatching {
-    context.packageManager.getPackageInfo(BINNACLE_DASH_PACKAGE, 0)
+    val prefs = context.getSharedPreferences(WIFI_P2P_PREFS, Context.MODE_PRIVATE)
+    if (!prefs.getBoolean(DASH_LINKED_KEY, false)) return@runCatching null
     BluetoothAdapter.getDefaultAdapter()?.takeIf { it.isEnabled }?.name
 }.getOrNull()
+
+/**
+ * Notes that the Binnacle dash has bound CarPlayEmbedService (signature-protected, so only an
+ * app with this app's key can), so the names may follow its Bluetooth name from now on.
+ */
+fun markDashLinked(context: Context) {
+    val prefs = context.applicationContext.getSharedPreferences(WIFI_P2P_PREFS, Context.MODE_PRIVATE)
+    if (!prefs.getBoolean(DASH_LINKED_KEY, false)) prefs.edit().putBoolean(DASH_LINKED_KEY, true).apply()
+}
 
 /**
  * The SSID prefix and "follows Bluetooth" flag to save when the dash's Bluetooth name says so, or
@@ -709,7 +721,7 @@ internal const val CARPLAY_ACCESSORY_NAME = "Binnacle"
 internal const val DASH_BLUETOOTH_NAME = "CarPlay"
 internal const val DASH_BLUETOOTH_FACTORY_NAME = "A007"
 internal const val NAMES_FOLLOW_BLUETOOTH_KEY = "names_follow_bluetooth"
-private const val BINNACLE_DASH_PACKAGE = "app.binnacle"
+private const val DASH_LINKED_KEY = "dash_linked"
 internal const val LEGACY_CARPLAY_ACCESSORY_NAME = "xcertplay"
 private const val MFI_CERTIFICATE_SSID_SUFFIX_LENGTH = 4
 private const val MFI_CERTIFICATE_PASSPHRASE_LENGTH = 8

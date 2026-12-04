@@ -17,6 +17,7 @@ import com.shilapi.xcertplay.media.CarPlayRouteFeed
 import com.shilapi.xcertplay.iap2.message.Iap2Route
 import android.os.Message
 import android.os.Messenger
+import com.shilapi.xcertplay.network.markDashLinked
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -62,7 +63,11 @@ class CarPlayEmbedService : Service() {
         CarPlayRouteFeed.observe { next -> mainHandler.post { route = next; publishRoute() } }
     }
 
-    override fun onBind(intent: Intent?): IBinder = binder
+    override fun onBind(intent: Intent?): IBinder {
+        // the dash (same key) linked up: CarPlay's names may now follow its Bluetooth name
+        markDashLinked(this)
+        return binder
+    }
 
     override fun onUnbind(intent: Intent?): Boolean {
         // The client went away without detaching: let go of its surface and listener.
