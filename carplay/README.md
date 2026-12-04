@@ -85,6 +85,8 @@
 >   packets only from devices on its own hotspot, judged by the device's own address; it checks
 >   and routes a request by the same path, and reads at most a short, time-limited reply when
 >   probing a discovered service
+> - When this end drops a session (a screen stream or the iAP tunnel ended), the saved session log
+>   says why, and the control connection's closing line names that cause instead of "Socket closed"
 > - With Debug logs off, the saved session log keeps no personal data: iAP2 messages keep only
 >   their header line (no callers, contacts, now playing, Bluetooth devices or location) and
 >   hardware addresses keep only their last byte
