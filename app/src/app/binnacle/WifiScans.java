@@ -21,8 +21,8 @@ import java.util.concurrent.Executors;
  *
  * The Wi-Fi icon turns scanning on and Wi-Fi off and on (END_CARPLAY's command), so Android
  * rejoins the saved home network at once; Android 10 lets no app ask Wi-Fi to connect directly.
- * With CarPlay running (pause off) only WIFI_REJOIN, which keeps CarPlay's link up. Not while
- * CarPlay runs with the pause on: that would bring the stutter back.
+ * With CarPlay running only WIFI_REJOIN (scans on, Wi-Fi on, one scan), which keeps CarPlay up;
+ * with the pause on, only after the user confirms (scans stay on for that CarPlay session).
  *
  * Android 10 only: the command calls a binder transaction by number, which other versions
  * number differently. Nothing here reaches the car or the MCU.

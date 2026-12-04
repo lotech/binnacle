@@ -374,7 +374,7 @@ String:no reply from the shell
 String:pm grant com.shilapi.xcertplay android.permission.CALL_PHONE && telecom set-phone-account-enabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && telecom set-user-selected-outgoing-phone-account com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && su 0 pm disable com.android.dialer/com.android.incallui.InCallServiceImpl && echo BINNACLE_OK
 String:service call wifi 58 i32 0 && echo BINNACLE_OK
 String:service call wifi 58 i32 1 && echo BINNACLE_OK
-String:service call wifi 58 i32 1 && svc wifi enable && echo BINNACLE_OK
+String:service call wifi 58 i32 1 && svc wifi enable && service call wifi 20 s16 com.android.shell && echo BINNACLE_OK
 String:settings get system xbs_isautoconnect && echo BINNACLE_OK
 String:settings put system xbs_isautoconnect false && echo BINNACLE_OK
 String:settings put system xbs_isautoconnect true && echo BINNACLE_OK
