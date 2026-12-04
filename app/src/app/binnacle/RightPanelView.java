@@ -470,7 +470,11 @@ public class RightPanelView extends View {
         invalidate();
     }
 
-    /** The CarPlay button's state: CarPlay off, connecting (the button pulses) or connected (lit green). */
+    /**
+     * The CarPlay button's state (owner, 5 Dec): the glyph is grey while not connected, breathes
+     * towards green while connecting and is green once connected; the whole button lights green
+     * only while CarPlay is on screen (setCarPlayShown).
+     */
     static final int CARPLAY_NONE = 0, CARPLAY_CONNECTING = 1, CARPLAY_CONNECTED = 2;
     private int carplayStatus = CARPLAY_NONE;
     /** One pulse of the connecting CarPlay button (ms), and the redraw step while it pulses. */
@@ -482,6 +486,25 @@ public class RightPanelView extends View {
         carplayStatus = status;
         pulseStart = SystemClock.uptimeMillis();
         invalidate();
+    }
+
+    /** CarPlay is on screen (in the centre: the panel is hidden while it fills the screen). */
+    private boolean carplayShown;
+
+    void setCarPlayShown(boolean on) {
+        if (on == carplayShown) return;
+        carplayShown = on;
+        invalidate();
+    }
+
+    /** The colour between a and b at t (0 to 1), channel by channel. */
+    private static int blend(int a, int b, float t) {
+        int out = 0;
+        for (int shift = 0; shift <= 24; shift += 8) {
+            int x = (a >>> shift) & 0xff, y = (b >>> shift) & 0xff;
+            out |= Math.round(x + (y - x) * t) << shift;
+        }
+        return out;
     }
 
     /** The connecting CarPlay button's tint now, 0 to 1 (starts at 0, a slow breath). */
@@ -498,11 +521,12 @@ public class RightPanelView extends View {
         for (int i = 0; i < DOCK_COUNT; i++) {
             dockRect(i, r);
             boolean lit = i == DOCK_CAMERA && cameraOn;
-            // CarPlay: lit green when connected, a pulsing green while it connects
-            float tint = lit ? 0.25f : 0;
-            if (i == DOCK_PHONE && carplayStatus == CARPLAY_CONNECTED) tint = 0.25f;
+            // CarPlay: the button lit green only while CarPlay is on screen; its glyph says the link
+            float tint = lit || (i == DOCK_PHONE && carplayShown) ? 0.25f : 0;
+            int glyph = DOCK_COLOURS[i];
+            if (i == DOCK_PHONE && carplayStatus == CARPLAY_NONE) glyph = Style.DIM;
             else if (i == DOCK_PHONE && carplayStatus == CARPLAY_CONNECTING) {
-                tint = 0.04f + 0.26f * pulse();
+                glyph = blend(Style.DIM, DOCK_COLOURS[i], pulse());
                 postInvalidateDelayed(PULSE_FRAME_MS);      // only while drawn: a hidden panel stops it
             }
             dockBg.setColor(i == pressed ? Style.LINE : tint > 0 ? withAlpha(DOCK_COLOURS[i], tint) : Style.PANEL2);
@@ -515,7 +539,7 @@ public class RightPanelView extends View {
             }
             float cx = r.centerX(), iy = r.top + 36, bottom = r.bottom, w = r.width();
             icon.set(cx - 21, iy - 21, cx + 21, iy + 21);
-            dockBg.setColor(DOCK_COLOURS[i]);
+            dockBg.setColor(glyph);
             c.drawRoundRect(icon, 11, 11, dockBg);
             drawDockIcon(c, i, cx, iy);
             Style.size(dockText, Style.T_DOCK);
