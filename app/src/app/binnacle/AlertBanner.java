@@ -299,14 +299,14 @@ final class AlertBanner extends View {
             case Route.ARROW_ROUNDABOUT:
                 // in at the bottom, round the ring, out at the top (a circle with a diagonal
                 // arrow read as the male sign, owner 4 Dec)
-                c.drawCircle(0, 2, 12, arrow);
+                c.drawCircle(0, 7, 14, arrow);      // a clear ring, the arrowhead well above it
                 path.moveTo(0, 32);
-                path.lineTo(0, 14);
-                path.moveTo(0, -10);
+                path.lineTo(0, 21);
+                path.moveTo(0, -7);
                 path.lineTo(0, -31);
-                path.moveTo(-13, -18);
+                path.moveTo(-9, -22);
                 path.lineTo(0, -31);
-                path.lineTo(13, -18);
+                path.lineTo(9, -22);
                 break;
             case Route.ARROW_ARRIVE:
                 c.drawCircle(0, -8, 16, arrow);
