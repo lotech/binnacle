@@ -143,9 +143,17 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         centreFrame.addView(centre);
         centreFrame.addView(carplay);      // below the camera: the camera covers CarPlay, its sound goes on
         centreFrame.addView(camera);
-        centreFrame.addView(centre.attentionOverlay);   // above the camera
+        // the red "pay attention" strip, above the camera (it only draws; touches go through)
+        centreFrame.addView(centre.attentionOverlay);
         banner = new AlertBanner(this, app);
-        centreFrame.addView(banner);                    // phone notifications, on top of it all
+        // phone notifications and the next turn, over the dash and over the strip, which still shows either
+        // side of the card and in the blue gutter (owner, 4 Dec); the banner never draws over the camera
+        centreFrame.addView(banner);
+        banner.setOnAlertTap(new Runnable() {           // a tapped notification brings up CarPlay to deal with it (owner, 4 Dec)
+            @Override public void run() {
+                if (carplayMode == CARPLAY_OFF && carplayLink.state() == CarPlayLink.STATE_STREAMING) showCarPlay(CARPLAY_CENTRE);
+            }
+        });
         root.addView(centreFrame, new LinearLayout.LayoutParams(0, -1, 1920f - 2 * Style.SIDE_W));
         root.addView(right, new LinearLayout.LayoutParams(0, -1, Style.SIDE_W));
         setContentView(root);
@@ -692,14 +700,14 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             if (netMode == RightPanelView.NET_WIFI) { right.netNote("On home Wi-Fi", false); return; }
             boolean running = carplayLink.connected() && CarPlayLink.running(carplayLink.state());
             if (running && WifiScans.pausedForCarPlay(app.prefs())) {
-                // scanning is paused for CarPlay: offer to end it, then rejoin (owner, 5 Nov: there
-                // was no way to end CarPlay from the dash)
-                BinnacleDialog.show(this, "CarPlay is on", "End CarPlay and rejoin home Wi-Fi?",
-                        new String[]{"Cancel", "End CarPlay"}, true, new BinnacleDialog.Choice() {
+                // scanning is paused for CarPlay: join home Wi-Fi alongside it, after a warning
+                // (owner, 4 Dec: he almost never wants CarPlay ended here, and the two work together;
+                // End CarPlay stays in Settings -> Display)
+                BinnacleDialog.show(this, "Connect to home Wi-Fi?", "CarPlay audio may be affected while the dash is on another Wi-Fi network.",
+                        new String[]{"Cancel", "Connect"}, true, new BinnacleDialog.Choice() {
                             @Override public void chosen(int index) {
                                 if (index != 1) return;
-                                endCarPlay.run();                          // xcertplay stops and stays stopped
-                                WifiScans.rejoin(DashActivity.this, app.prefs(), false, netNote);
+                                WifiScans.rejoin(DashActivity.this, app.prefs(), true, true, netNote);
                             }
                         });
                 return;

@@ -55,6 +55,13 @@ public class RouteTest {
         check("bear left", "Bear left · High St".equals(new Route.Turn("100", "m", 49, "High St", null).instruction())
                 && new Route.Turn("", "", 49, "", "").arrow() == Route.ARROW_LEFT
                 && new Route.Turn("", "", 48, "", "").arrow() == Route.ARROW_RIGHT);
+        check("card: move on its own", "Turn left".equals(new Route.Turn("300", "m", 1, "Main St", "Main St").action()));
+        check("card: road below", "Main St".equals(new Route.Turn("300", "m", 1, "Main St", "Main St").place()));
+        check("card: Apple's sentence, road below", "Turn right".equals(new Route.Turn("50", "m", 2, "Turn right", "Hill St").action())
+                && "Hill St".equals(new Route.Turn("50", "m", 2, "Turn right", "Hill St").place()));
+        check("card: sentence naming the road, no repeat", "".equals(new Route.Turn("0", "m", 25, "On your right: 1 King St", "King St").place()));
+        check("card: no move, the description alone", "Somewhere".equals(new Route.Turn("400", "m", 99, "Somewhere", null).action())
+                && "".equals(new Route.Turn("400", "m", 99, "Somewhere", null).place()));
         check("nothing at all: empty", "".equals(new Route.Turn("400", "m", -1, null, null).instruction()));
         check("arrows", new Route.Turn("", "", 1, "", "").arrow() == Route.ARROW_LEFT
                 && new Route.Turn("", "", 14, "", "").arrow() == Route.ARROW_RIGHT

@@ -171,14 +171,16 @@ final class Icons {
                 path.lineTo(-8, 0);
                 break;
             case Route.ARROW_ROUNDABOUT:
-                c.drawCircle(0, 4, 14, arrow);
+                // in at the bottom, round the ring, out at the top (a circle with a diagonal
+                // arrow read as the male sign, owner 4 Dec)
+                c.drawCircle(0, 7, 14, arrow);      // a clear ring, the arrowhead well above it
                 path.moveTo(0, 32);
-                path.lineTo(0, 18);
-                path.moveTo(10, -6);
-                path.lineTo(24, -22);
-                path.moveTo(12, -24);
-                path.lineTo(25, -23);
-                path.lineTo(24, -10);
+                path.lineTo(0, 21);
+                path.moveTo(0, -7);
+                path.lineTo(0, -31);
+                path.moveTo(-9, -22);
+                path.lineTo(0, -31);
+                path.lineTo(9, -22);
                 break;
             case Route.ARROW_ARRIVE:
                 c.drawCircle(0, -8, 16, arrow);

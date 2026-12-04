@@ -92,6 +92,21 @@ final class Route {
             return where.isEmpty() ? move : move + " · " + where;
         }
 
+        /** The move on its own: Apple Maps' sentence, or the move for its type, else the road (owner, 4 Dec: one line). */
+        String action() {
+            if (isSentence(text)) return text;
+            String move = move(type);
+            if (move != null) return move;
+            return !text.isEmpty() ? text : road;
+        }
+
+        /** The road, for the line below the move; empty when the move already names it. */
+        String place() {
+            if (isSentence(text)) return !road.isEmpty() && !text.contains(road) ? road : "";
+            if (move(type) == null) return "";
+            return !text.isEmpty() ? text : road;
+        }
+
         int arrow() {
             switch (type) {
                 case 1: case 13: case 20: case 22: case 47: case 49: case 52: return ARROW_LEFT;

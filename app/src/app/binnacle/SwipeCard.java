@@ -674,7 +674,7 @@ final class SwipeCard {
 
     /**
      * Navigation (Apple Maps over CarPlay, owner 4 Dec): the next turn as the next-turn card has it
-     * ("300 m", "Turn left · Main St", the arrow), then "Arrive 14:32" and "12 km · 18 min". With
+     * ("300 m", "Turn left" over "Main St", the arrow), then "Arrive 14:32" and "12 km · 18 min". With
      * no turn yet, the distance left and where it goes take the turn's place.
      */
     private void drawNavigation(Canvas c) {
@@ -689,14 +689,16 @@ final class SwipeCard {
         Icons.turnArrow(c, t != null ? t.arrow() : Route.ARROW_ARRIVE, path, navArrow);
         c.restore();
         String head = t != null ? t.distanceLine() : km;
-        String what = t != null ? t.instruction() : rt.destination;
+        // the move, then the road under it, as the next-turn card has them (owner, 4 Dec)
+        String what = t != null ? t.action() : rt.destination, place = t != null ? t.place() : "";
         Style.size(navDist, 34);
         navDist.setColor(Style.FG);
         Style.fit(navDist, head, textW);
         c.drawText(head, cx, NAV_DIST_Y, navDist);
         Style.size(navText, 19);
         navText.setColor(Style.FG);
-        String[] lines = twoLines(what, navText, textW);
+        String[] lines = place.isEmpty() ? twoLines(what, navText, textW)
+                : new String[] {ellipsize(what, navText, textW), ellipsize(place, navText, textW)};
         c.drawText(lines[0], cx, NAV_TEXT_Y, navText);
         if (!lines[1].isEmpty()) c.drawText(lines[1], cx, NAV_TEXT_Y + NAV_TEXT_GAP, navText);
 
