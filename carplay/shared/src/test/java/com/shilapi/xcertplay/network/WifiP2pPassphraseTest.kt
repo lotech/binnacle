@@ -69,4 +69,21 @@ class WifiP2pPassphraseTest {
         // the saved choice wins without asking the package manager again
         assertEquals("DIRECT-Binnacle-", wifiP2pSsidPrefix("DIRECT-Binnacle-") { error("not asked") })
     }
+
+    @Test
+    fun namesFollowTheDashBluetoothName() {
+        // an existing install moves to the Binnacle names once the dash's Bluetooth is "CarPlay"
+        assertEquals("DIRECT-Binnacle-" to true, namesFollowingBluetooth("DIRECT-xcertplay", false, "CarPlay"))
+        // and back once it is "A007" again
+        assertEquals("DIRECT-xcertplay" to false, namesFollowingBluetooth("DIRECT-Binnacle-", true, "A007"))
+        // a new install (Binnacle names, not from following) keeps them with the factory name
+        assertEquals(null, namesFollowingBluetooth("DIRECT-Binnacle-", false, "A007"))
+        // already following: nothing to save
+        assertEquals(null, namesFollowingBluetooth("DIRECT-Binnacle-", true, "CarPlay"))
+        // already Binnacle (a new install): left alone, so going back to "A007" keeps them too
+        assertEquals(null, namesFollowingBluetooth("DIRECT-Binnacle-", false, "CarPlay"))
+        // Bluetooth off, or a name the owner chose: no change
+        assertEquals(null, namesFollowingBluetooth("DIRECT-xcertplay", false, null))
+        assertEquals(null, namesFollowingBluetooth("DIRECT-xcertplay", true, "My dash"))
+    }
 }

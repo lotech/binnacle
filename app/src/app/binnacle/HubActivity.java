@@ -1217,6 +1217,15 @@ public class HubActivity extends Activity {
         }, "local-shell").start();
     }
 
+    /** After Name devices naturally: an iPhone set up with the old CarPlay names needs to connect again. */
+    private void namesChanged() {
+        BinnacleDialog.show(this, "Dash renamed",
+                "If CarPlay doesn't connect, forget the car in the iPhone's CarPlay settings and connect again.",
+                new String[]{"OK"}, true, new BinnacleDialog.Choice() {
+                    @Override public void chosen(int index) { }
+                });
+    }
+
     /** After a Unit setup change that needs a restart: asks, then restarts the unit (owner, 3 Dec). */
     private void confirmRestart() {
         BinnacleDialog.show(this, "Restart the unit?", "Needed to finish this change.",
@@ -1358,6 +1367,7 @@ public class HubActivity extends Activity {
                                 @Override public void run() {
                                     if (problem != null) Toast.makeText(HubActivity.this, "Couldn't change: " + problem, Toast.LENGTH_LONG).show();
                                     else if (ch.needsRestart) confirmRestart();
+                                    else if (ch == UnitSetup.Change.BT_NAME) namesChanged();
                                     refreshUnitSetup(state, rows);
                                 }
                             });
