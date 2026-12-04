@@ -371,6 +371,8 @@ public class CentreView extends View {
 
     /** The LED strip, its glow and light spill are red; the gutter's breathing stays blue (owner, 12 Nov). */
     private static final int STRIP_RED = 0xffff3b30;
+    /** How far the red light falls below the LEDs: short, so it stays off a banner card's text (34 until 4 Dec). */
+    private static final float SPILL_H = 18;
 
     private boolean drawAttention(Canvas c, long now) {
         if (car.driverWarning != 0) attentionUntil = now + ATTENTION_MIN_MS;
@@ -382,7 +384,7 @@ public class CentreView extends View {
         // low enough that the glow above the LEDs stays inside the window (owner, 4 Dec: it was cut off)
         float top = attentionBox.top + 8, ledH = 7, cx = attentionBox.centerX();
         if (attentionShader == null || attentionTop != top) {   // light spilling down from the LEDs
-            attentionShader = new LinearGradient(0, top, 0, top + 34, STRIP_RED, STRIP_RED & 0x00ffffff, Shader.TileMode.CLAMP);
+            attentionShader = new LinearGradient(0, top, 0, top + SPILL_H, STRIP_RED, STRIP_RED & 0x00ffffff, Shader.TileMode.CLAMP);
             attentionTop = top;
         }
         attentionSpill.setShader(attentionShader);
@@ -412,8 +414,10 @@ public class CentreView extends View {
             float level = fade * (0.18f + 0.82f * lit * lit);
             for (int side = -1; side <= 1; side += 2) {
                 float x = cx + side * (i + 0.5f) * pitch;
-                attentionBar.set(x - pitch / 2, top, x + pitch / 2, top + 34);
-                attentionSpill.setAlpha(Math.round(150 * level * lit));
+                attentionBar.set(x - pitch / 2, top, x + pitch / 2, top + SPILL_H);
+                // the outer few fade out, so the light below the strip has no hard end
+                float taper = Math.min(1f, (ATTENTION_LEDS - i) / 4f);
+                attentionSpill.setAlpha(Math.round(110 * level * lit * taper));
                 if (lit > 0) c.drawRect(attentionBar, attentionSpill);
                 attention.setColor(STRIP_RED);                        // glow: a wide faint halo, then a tighter one
                 float glow = level * (0.3f + 0.7f * lit);
