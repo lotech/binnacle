@@ -291,9 +291,9 @@ class AirPlaySession(
         // (worst gap in Nov drive logs 8 s); a phone that has gone (its Wi-Fi off, out of range)
         // sends nothing and never closes the socket, so the session hung on as "connected" (owner,
         // 5 Dec: minutes after the phone left, and an 84 s silence before a drop)
-        socket.soTimeout = SILENCE_POLL_MILLIS
         var lastRxNanos = System.nanoTime()
         try {
+            socket.soTimeout = SILENCE_POLL_MILLIS   // in here: a close racing this throws, and is handled below
             while (!closed.get()) {
                 val count = try {
                     input.read(buffer)
