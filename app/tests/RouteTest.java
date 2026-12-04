@@ -23,6 +23,19 @@ public class RouteTest {
         check("212.4 km reads 212", "212".equals(Route.distanceText(212.4)));
         check("a negative distance is 0 m", new Route(-5).distanceM == 0);
 
+        // the Navigation page's time left and arrival
+        check("under a minute reads 1 min", "1 min".equals(Route.timeLeftText(20)));
+        check("18 min", "18 min".equals(Route.timeLeftText(18 * 60 + 10)));
+        check("59.6 min rounds to 1 h", "1 h".equals(Route.timeLeftText(3576)));
+        check("1 h 5 min", "1 h 5 min".equals(Route.timeLeftText(65 * 60)));
+        check("unknown time: nothing", "".equals(Route.timeLeftText(-1)));
+        Route full = new Route(12000, null, 1080, 1796400000L, "  Queen Street  ");
+        check("time, arrival and destination kept", full.remainingS == 1080 && full.etaS == 1796400000L
+                && "Queen Street".equals(full.destination));
+        Route bare = new Route(12000, null, -1, 0, null);
+        check("unknown time and arrival are -1, no destination is empty", bare.remainingS == -1 && bare.etaS == -1
+                && "".equals(bare.destination));
+
         // the next turn, shaped like what Apple Maps sends (made-up roads: never a real address here)
         check("distance as the iPhone shows it", "300 m".equals(new Route.Turn("300", "m", 1, "Main St", "Main St").distanceLine()));
         check("road only: the move and the road", "Turn left · Main St".equals(new Route.Turn("300", "m", 1, "Main St", "Main St").instruction()));
