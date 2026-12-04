@@ -45,6 +45,8 @@ final class AlertBanner extends View {
      */
     private boolean dashView = true;
     private final BannerFade fade = new BannerFade();
+    /** The card's top, design px (30 until 4 Dec: higher, off the dial's top labels). */
+    private static final float TOP = 16;
     private long lastFrame;
     /** Called on a tap on a notification (it is dismissed too); null for none. */
     private Runnable onAlertTap;
@@ -115,8 +117,8 @@ final class AlertBanner extends View {
         Object shown = fade.shown;
         float level = fade.level;
         if (shown == null || level <= 0) return;
-        // the layer only as deep as the card and its shadow (the turn card's 134 design px + 40)
-        int save = level < 1 ? c.saveLayerAlpha(0, 0, getWidth(), 174 * getHeight() / Style.DESIGN_H, Math.round(255 * level)) : c.save();
+        // the layer only as deep as the card and its shadow (the deepest card, Park text, + 40)
+        int save = level < 1 ? c.saveLayerAlpha(0, 0, getWidth(), (TOP + 104 + 40) * getHeight() / Style.DESIGN_H, Math.round(255 * level)) : c.save();
         c.translate(0, (1 - level) * -10 * getHeight() / Style.DESIGN_H);   // a small drop as it comes in
         if (shown instanceof PhoneAlert) drawAlert(c, (PhoneAlert) shown); else drawTurn(c, (Route.Turn) shown);
         c.restoreToCount(save);
@@ -136,7 +138,7 @@ final class AlertBanner extends View {
         boolean showText = parked && !a.message.isEmpty() && !a.missedCall;
         scale = getHeight() / Style.DESIGN_H;
         float w = getWidth() / scale, cw = Math.min(w - 28 - 80, 760), h = showText ? 104 : 66;
-        box.set((w - cw) / 2, 30, (w + cw) / 2, 30 + h);
+        box.set((w - cw) / 2, TOP, (w + cw) / 2, TOP + h);
         dot.setColor(a.missedCall ? Style.BAD : Style.ACCENT);
         head.setColor(Style.FG);
         body.setColor(Style.MUTED);
@@ -164,23 +166,24 @@ final class AlertBanner extends View {
     private void drawTurn(Canvas c, Route.Turn t) {
         scale = getHeight() / Style.DESIGN_H;
         float w = getWidth() / scale, cw = Math.min(w - 28 - 80, 760);
-        box.set((w - cw) / 2, 30, (w + cw) / 2, 134);
+        box.set((w - cw) / 2, TOP, (w + cw) / 2, TOP + 88);   // 104 tall until 4 Dec: it hid the dial's top labels
         arrow.setColor(Style.ACCENT);
         head.setColor(Style.FG);
         body.setColor(Style.FG);
-        Style.size(head, 34);
-        Style.size(body, 24);
+        Style.size(head, 30);
+        Style.size(body, 22);
 
         c.save();
         c.scale(scale, scale);
         drawCard(c);
         c.save();
-        c.translate(box.left + 62, box.centerY());
+        c.translate(box.left + 58, box.centerY());
+        c.scale(0.85f, 0.85f);
         drawArrow(c, t.arrow());
         c.restore();
-        float x = box.left + 118, textW = box.right - 24 - x;
-        c.drawText(TextUtils.ellipsize(t.distanceLine(), head, textW, TextUtils.TruncateAt.END).toString(), x, box.top + 48, head);
-        c.drawText(TextUtils.ellipsize(t.instruction(), body, textW, TextUtils.TruncateAt.END).toString(), x, box.top + 84, body);
+        float x = box.left + 108, textW = box.right - 24 - x;
+        c.drawText(TextUtils.ellipsize(t.distanceLine(), head, textW, TextUtils.TruncateAt.END).toString(), x, box.top + 40, head);
+        c.drawText(TextUtils.ellipsize(t.instruction(), body, textW, TextUtils.TruncateAt.END).toString(), x, box.top + 72, body);
         c.restore();
     }
 
