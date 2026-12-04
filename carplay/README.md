@@ -87,6 +87,10 @@
 >   probing a discovered service
 > - When this end drops a session (a screen stream or the iAP tunnel ended), the saved session log
 >   says why, and the control connection's closing line names that cause instead of "Socket closed"
+> - A session whose iPhone has gone quiet for 20 s (its Wi-Fi off, out of range) is closed and
+>   reconnects, instead of staying "connected" with nothing coming in
+> - The saved session log says why the event connection closed (the iPhone closed it, or a read
+>   failed), and marks a jump of the dash's clock, so a clock change can't fake or hide a gap
 > - With Debug logs off, the saved session log keeps no personal data: iAP2 messages keep only
 >   their header line (no callers, contacts, now playing, Bluetooth devices or location) and
 >   hardware addresses keep only their last byte

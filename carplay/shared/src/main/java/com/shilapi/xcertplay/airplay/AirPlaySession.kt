@@ -15,6 +15,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -80,6 +81,8 @@ class AirPlaySession(
     internal val activeStreams = linkedSetOf<Int>()
 
     private val closed = AtomicBoolean(false)
+    /** RECORD came: the session runs, and the iPhone's regular /feedback is expected from now on. */
+    private val recording = AtomicBoolean(false)
     private val notified = AtomicBoolean(false)
     private var eventServer: ServerSocket? = null
     private var eventSocket: Socket? = null
@@ -284,9 +287,26 @@ class AirPlaySession(
         var accumulated = ByteArray(0)
         val buffer = ByteArray(READ_CHUNK_BYTES)
         var closeReason = "session closed"
+        // the iPhone posts /feedback about every 2 s while a session runs, hidden and paused too
+        // (worst gap in Nov drive logs 8 s); a phone that has gone (its Wi-Fi off, out of range)
+        // sends nothing and never closes the socket, so the session hung on as "connected" (owner,
+        // 5 Dec: minutes after the phone left, and an 84 s silence before a drop)
+        var lastRxNanos = System.nanoTime()
         try {
+            socket.soTimeout = SILENCE_POLL_MILLIS   // in here: a close racing this throws, and is handled below
             while (!closed.get()) {
-                val count = input.read(buffer)
+                val count = try {
+                    input.read(buffer)
+                } catch (_: SocketTimeoutException) {
+                    val silentMillis = (System.nanoTime() - lastRxNanos) / NANOS_PER_MILLISECOND
+                    if (recording.get() && silentMillis >= SILENCE_LIMIT_MILLIS) {
+                        closeReason = "phone silent ${silentMillis / 1000} s"
+                        Log.w(TAG, "airplay $closeReason")
+                        break
+                    }
+                    continue
+                }
+                lastRxNanos = System.nanoTime()
                 if (count < 0) {
                     closeReason = "peer EOF"
                     break
@@ -372,6 +392,7 @@ class AirPlaySession(
         when (request.method) {
             "SETUP" -> return handleSetup(request)
             "RECORD" -> {
+                recording.set(true)
                 listener.onSessionActive(this)
                 return RtspMessage.Response(status = 200)
             }
@@ -724,6 +745,7 @@ class AirPlaySession(
     }
 
     private fun runEventRead(socket: Socket) {
+        var reason = "session closed"
         try {
             val input = BufferedInputStream(socket.getInputStream())
             val output = BufferedOutputStream(socket.getOutputStream())
@@ -732,12 +754,20 @@ class AirPlaySession(
             val buffer = ByteArray(READ_CHUNK_BYTES)
             while (!closed.get()) {
                 val count = input.read(buffer)
-                if (count < 0) break
-                val cipher = eventCipher ?: break
+                if (count < 0) {
+                    reason = "phone closed it"
+                    break
+                }
+                val cipher = eventCipher
+                if (cipher == null) {
+                    reason = "no event key"
+                    break
+                }
                 encrypted += buffer.copyOf(count)
                 val decrypted = try {
                     cipher.decrypt(encrypted)
                 } catch (error: Exception) {
+                    reason = "decrypt failed: ${error.message ?: error.javaClass.simpleName}"
                     Log.e(TAG, "airplay event decrypt failed encrypted=${encrypted.size}", error)
                     break
                 }
@@ -769,13 +799,16 @@ class AirPlaySession(
             }
         } catch (error: Throwable) {
             // Throwable: an Error from a malformed command must not take the app down (audit X3)
+            reason = "read failed: ${error.message ?: error.javaClass.simpleName}"
             if (!closed.get()) Log.e(TAG, "airplay event read failed", error)
         } finally {
-            debugLog("airplay event connection closed")
+            // in the session log too (owner's drive, 5 Dec: a drop began here and only logcat,
+            // since rolled over, said whether the phone closed it or the read failed)
+            debugLog("airplay event connection closed: $reason")
             if (eventSocket === socket) eventSocket = null
             eventCipher = null
             safeClose(socket)
-            if (!closed.get()) close()
+            if (!closed.get()) close("event connection closed ($reason)")
         }
     }
 
@@ -801,6 +834,9 @@ class AirPlaySession(
         const val READ_CHUNK_BYTES = 16 * 1024
         const val EVENT_READY_POLL_MILLIS = 25L
         const val NANOS_PER_MILLISECOND = 1_000_000L
+        /** How often the control read wakes to check for a silent phone, and how long counts as gone. */
+        const val SILENCE_POLL_MILLIS = 5_000
+        const val SILENCE_LIMIT_MILLIS = 20_000L
     }
 }
 
