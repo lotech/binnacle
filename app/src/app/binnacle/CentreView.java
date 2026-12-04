@@ -379,7 +379,8 @@ public class CentreView extends View {
         // the same scaled, inset, rounded window as onDraw (this runs in attentionOverlay)
         float s = attentionOverlay.getHeight() / Style.DESIGN_H, pad = 14;
         attentionBox.set(pad, pad, attentionOverlay.getWidth() / s - pad, Style.DESIGN_H - pad);
-        float top = attentionBox.top + 5, ledH = 7, cx = attentionBox.centerX();
+        // low enough that the glow above the LEDs stays inside the window (owner, 4 Dec: it was cut off)
+        float top = attentionBox.top + 8, ledH = 7, cx = attentionBox.centerX();
         if (attentionShader == null || attentionTop != top) {   // light spilling down from the LEDs
             attentionShader = new LinearGradient(0, top, 0, top + 34, STRIP_RED, STRIP_RED & 0x00ffffff, Shader.TileMode.CLAMP);
             attentionTop = top;
@@ -400,7 +401,8 @@ public class CentreView extends View {
         attentionClip.reset();
         attentionClip.addRoundRect(attentionBox, windowRadius(), windowRadius(), Path.Direction.CW);
         c.clipPath(attentionClip);
-        float half = attentionBox.width() / 2 - 10, pitch = half / ATTENTION_LEDS, ledW = pitch * 0.62f;
+        // the strip stops short of the rounded corners, which used to clip its outer LEDs
+        float half = attentionBox.width() / 2 - Math.max(windowRadius(), SCENE_RADIUS) - 12, pitch = half / ATTENTION_LEDS, ledW = pitch * 0.62f;
         float phase = (now % ATTENTION_PERIOD_MS) / (float) ATTENTION_PERIOD_MS;
         for (int i = 0; i < ATTENTION_LEDS; i++) {
             float d = (i + 0.5f) / ATTENTION_LEDS;                   // 0 = centre, 1 = edge
@@ -413,9 +415,13 @@ public class CentreView extends View {
                 attentionBar.set(x - pitch / 2, top, x + pitch / 2, top + 34);
                 attentionSpill.setAlpha(Math.round(150 * level * lit));
                 if (lit > 0) c.drawRect(attentionBar, attentionSpill);
-                attention.setColor(STRIP_RED);                        // glow
-                attention.setAlpha(Math.round(140 * level * (0.3f + 0.7f * lit)));
-                attentionBar.set(x - ledW / 2 - 4, top - 4, x + ledW / 2 + 4, top + ledH + 4);
+                attention.setColor(STRIP_RED);                        // glow: a wide faint halo, then a tighter one
+                float glow = level * (0.3f + 0.7f * lit);
+                attention.setAlpha(Math.round(55 * glow));
+                attentionBar.set(x - ledW / 2 - 7, top - 5, x + ledW / 2 + 7, top + ledH + 5);
+                c.drawRoundRect(attentionBar, 8, 8, attention);
+                attention.setAlpha(Math.round(110 * glow));
+                attentionBar.set(x - ledW / 2 - 3, top - 3, x + ledW / 2 + 3, top + ledH + 3);
                 c.drawRoundRect(attentionBar, 6, 6, attention);
                 attention.setColor(lit > 0.6f ? 0xffffe2de : 0xffff8a80);   // the LED itself, near white when hot
                 attention.setAlpha(Math.round(255 * level));
