@@ -141,9 +141,17 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         centreFrame.addView(centre);
         centreFrame.addView(carplay);      // below the camera: the camera covers CarPlay, its sound goes on
         centreFrame.addView(camera);
-        centreFrame.addView(centre.attentionOverlay);   // above the camera
+        // the red "pay attention" strip, above the camera (it only draws; touches go through)
+        centreFrame.addView(centre.attentionOverlay);
         banner = new AlertBanner(this, app);
-        centreFrame.addView(banner);                    // phone notifications, on top of it all
+        // phone notifications and the next turn, over the dash and over the strip, which still shows either
+        // side of the card and in the blue gutter (owner, 4 Dec); the banner never draws over the camera
+        centreFrame.addView(banner);
+        banner.setOnAlertTap(new Runnable() {           // a tapped notification brings up CarPlay to deal with it (owner, 4 Dec)
+            @Override public void run() {
+                if (carplayMode == CARPLAY_OFF && carplayLink.state() == CarPlayLink.STATE_STREAMING) showCarPlay(CARPLAY_CENTRE);
+            }
+        });
         root.addView(centreFrame, new LinearLayout.LayoutParams(0, -1, 1920f - 2 * Style.SIDE_W));
         root.addView(right, new LinearLayout.LayoutParams(0, -1, Style.SIDE_W));
         setContentView(root);
