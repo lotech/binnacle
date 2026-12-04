@@ -117,6 +117,21 @@ class AirPlaySession(
         }
     }
 
+    /**
+     * Why this end closed the session, when it did (a stream ended, the iAP tunnel failed): the
+     * control loop then reports it instead of its own "Socket closed" (owner's drive, 4 Dec: a
+     * drop logged only that, and the stream line that named the cause was gone from logcat).
+     */
+    @Volatile private var closeCause: String? = null
+
+    /** Closes the session and keeps [reason] in the session log. */
+    fun close(reason: String) {
+        if (closed.get()) return
+        if (closeCause == null) closeCause = reason
+        debugLog("airplay session closing: $reason")
+        close()
+    }
+
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         safeClose(socket)
@@ -340,7 +355,8 @@ class AirPlaySession(
         } catch (error: Throwable) {
             // also an oversized request (RtspMessage caps) or an Error: this connection closes, the
             // app stays up
-            closeReason = "control I/O failed: ${error.message ?: error.javaClass.simpleName}"
+            closeReason = closeCause?.let { "closed here: $it" }
+                ?: "control I/O failed: ${error.message ?: error.javaClass.simpleName}"
             if (!closed.get()) Log.e(TAG, "airplay $closeReason", error)
         } finally {
             debugLog("airplay control closing reason=$closeReason activeStreams=$activeStreams")
