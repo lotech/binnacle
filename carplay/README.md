@@ -103,8 +103,8 @@
 >   app's data (the iPhone then just joins the name it is told next session)
 > - An earlier install moves to the Binnacle names when the dash's Android Bluetooth is named
 >   "CarPlay" (Binnacle's Unit setup: *Name devices naturally*), and back to the old names when it
->   is "A007" again; read at each session start, only once the Binnacle dash has linked up with it. The iPhone
->   then needs to forget the car and reconnect
+>   is "A007" again; read at each session start, once the Binnacle dash has linked up with it. The
+>   iPhone then needs to forget the car and reconnect
 > - At most 8 saved AirPlay pairings (oldest dropped), since pair-setup uses a fixed PIN
 > - Calls mirrored to the car fall back to the plain Bluetooth link when Telecom refuses them or
 >   the car ends a call the phone kept, and a car-dialled call hung up before the iPhone reported
