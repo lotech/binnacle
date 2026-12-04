@@ -38,6 +38,12 @@ final class WifiScans {
     private static Boolean scansOn;
     /** What the dash wants now (a command for it may still be running). Main thread only. */
     private static Boolean wanted;
+    /**
+     * The user chose Connect while CarPlay ran with scans paused: scans stay on for the rest of
+     * that CarPlay session (an onResume or state change must not pause them again before home
+     * Wi-Fi joins), and the pause applies again from the next one. Main thread only.
+     */
+    private static boolean overridden;
 
     private WifiScans() {}
 
@@ -53,6 +59,8 @@ final class WifiScans {
     static void forCarPlay(SharedPreferences prefs, boolean carplayRunning) {
         if (!supported()) return;
         boolean pause = prefs.getBoolean(KEY, DEFAULT);
+        if (!carplayRunning) overridden = false;                    // that CarPlay session is over
+        else if (overridden) pause = false;
         if (!pause && scansOn == null && wanted == null) return;   // never touched: leave Android's own state
         final boolean wantOn = !(pause && carplayRunning);
         if (wanted != null && wanted == wantOn) return;             // already on its way (or done)
@@ -112,8 +120,8 @@ final class WifiScans {
 
     /**
      * pauseOverride: the user confirmed joining home Wi-Fi while CarPlay runs with scanning paused
-     * (owner, 4 Dec: the dialog offered to end CarPlay, but he wants both; scans come back on until
-     * the next CarPlay start pauses them again).
+     * (owner, 4 Dec: the dialog offered to end CarPlay, but he wants both; scans stay on until
+     * this CarPlay session ends; the next one pauses them again).
      */
     static void rejoin(Context context, SharedPreferences prefs, final boolean carplayRunning, boolean pauseOverride, final Note note) {
         if (!supported()) {
@@ -124,6 +132,7 @@ final class WifiScans {
             note.show("Wi-Fi scanning is paused while CarPlay runs", false);
             return;
         }
+        if (carplayRunning && pauseOverride) overridden = true;
         note.show("Looking for home Wi-Fi…", true);   // straight away: the commands below take a few seconds
         wanted = true;
         final int attempt = ++rejoinAttempt;
