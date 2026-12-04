@@ -427,7 +427,7 @@ public class CentreView extends View {
                 attention.setAlpha(Math.round(110 * glow));
                 attentionBar.set(x - ledW / 2 - 3, top - 3, x + ledW / 2 + 3, top + ledH + 3);
                 c.drawRoundRect(attentionBar, 6, 6, attention);
-                attention.setColor(lit > 0.6f ? 0xffffe2de : 0xffff8a80);   // the LED itself, near white when hot
+                attention.setColor(Style.light ? STRIP_RED : lit > 0.6f ? 0xffffe2de : 0xffff8a80);   // the LED itself: near white when hot (dark), solid red on light (pale ones read as rings)
                 attention.setAlpha(Math.round(255 * level));
                 attentionBar.set(x - ledW / 2, top, x + ledW / 2, top + ledH);
                 c.drawRoundRect(attentionBar, 3, 3, attention);

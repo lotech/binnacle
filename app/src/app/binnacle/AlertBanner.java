@@ -162,7 +162,7 @@ final class AlertBanner extends View {
         c.drawText(TextUtils.ellipsize(line, head, textW, TextUtils.TruncateAt.END).toString(), x + 40, box.top + 42, head);
         if (showText) {
             String msg = a.message.replace('\n', ' ');
-            c.drawText(TextUtils.ellipsize(msg, body, textW, TextUtils.TruncateAt.END).toString(), x + 40, box.top + 80, body);
+            c.drawText(cut(msg, body, textW), x + 40, box.top + 80, body);
         }
         c.restore();
     }
@@ -201,15 +201,35 @@ final class AlertBanner extends View {
             c.drawText(t.units, x, base, head);
             x += head.measureText(t.units);
         }
-        x += 26;
-        float textW = box.right - 24 - x;
+        x += 20;
+        float textW = box.right - 20 - x;
         if (textW > 40) {
             String place = t.place();
             float moveY = place.isEmpty() ? box.centerY() + 9 : box.top + 39;
-            c.drawText(TextUtils.ellipsize(t.action(), head, textW, TextUtils.TruncateAt.END).toString(), x, moveY, head);
-            if (!place.isEmpty()) c.drawText(TextUtils.ellipsize(place, body, textW, TextUtils.TruncateAt.END).toString(), x, base, body);
+            c.drawText(fit(t.action(), head, 26, 21, textW), x, moveY, head);
+            if (!place.isEmpty()) c.drawText(fit(place, body, 22, 18, textW), x, base, body);
         }
         c.restore();
+    }
+
+    /** Text at its size, or a little smaller (down to min) to fit, else cut. */
+    private static String fit(String s, TextPaint p, float size, float min, float w) {
+        for (float sz = size; ; sz -= 1) {
+            Style.size(p, sz);
+            if (p.measureText(s) <= w || sz <= min) return cut(s, p, w);
+        }
+    }
+
+    /** Cut to fit with "…", without a full stop or comma left just before it ("minutes.…"). */
+    private static String cut(String s, TextPaint p, float w) {
+        String out = TextUtils.ellipsize(s, p, w, TextUtils.TruncateAt.END).toString();
+        if (out.length() < s.length() && out.endsWith("…")) {
+            String head = out.substring(0, out.length() - 1);
+            int end = head.length();
+            while (end > 0 && ".,;: ".indexOf(head.charAt(end - 1)) >= 0) end--;
+            out = head.substring(0, end) + "…";
+        }
+        return out;
     }
 
     /** A filled speech bubble, centred on 0,0, about 26 design px across: a message (owner, 3 Dec). */
@@ -277,14 +297,16 @@ final class AlertBanner extends View {
                 path.lineTo(-8, 0);
                 break;
             case Route.ARROW_ROUNDABOUT:
-                c.drawCircle(0, 4, 14, arrow);
+                // in at the bottom, round the ring, out at the top (a circle with a diagonal
+                // arrow read as the male sign, owner 4 Dec)
+                c.drawCircle(0, 2, 12, arrow);
                 path.moveTo(0, 32);
-                path.lineTo(0, 18);
-                path.moveTo(10, -6);
-                path.lineTo(24, -22);
-                path.moveTo(12, -24);
-                path.lineTo(25, -23);
-                path.lineTo(24, -10);
+                path.lineTo(0, 14);
+                path.moveTo(0, -10);
+                path.lineTo(0, -31);
+                path.moveTo(-13, -18);
+                path.lineTo(0, -31);
+                path.lineTo(13, -18);
                 break;
             case Route.ARROW_ARRIVE:
                 c.drawCircle(0, -8, 16, arrow);
