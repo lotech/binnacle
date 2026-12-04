@@ -1,6 +1,6 @@
 package app.binnacle;
 
-/** When CarPlay auto-connect counts someone at the car (CarState.someoneAtCar; tests/run.sh). */
+/** When CarPlay auto-connect counts someone at the car (CarState.someoneAtCar, BrakeWake; tests/run.sh). */
 public class CarPlayAutoGateTest {
     static int fails;
 
@@ -26,6 +26,19 @@ public class CarPlayAutoGateTest {
         check("Drive", CarState.someoneAtCar(0, CarState.GEAR_D), true);
         check("Reverse", CarState.someoneAtCar(0, CarState.GEAR_R), true);
         check("Neutral", CarState.someoneAtCar(0, CarState.GEAR_N), false);
+        BrakeWake w = new BrakeWake();
+        check("one speed message (parked wake)", w.feed(1_000), false);
+        check("second within the gap", w.feed(2_000), false);
+        check("third within the gap: brake woke the car", w.feed(3_000), true);
+        w = new BrakeWake();
+        w.feed(0); w.feed(4_000);
+        check("gap too long restarts the run", w.feed(9_500), false);
+        check("run rebuilds after a gap", w.feed(10_000) || w.feed(11_000), true);
+        w = new BrakeWake();
+        w.feed(0); w.feed(100); w.reset();
+        check("car slept: counting starts again", w.feed(200), false);
+        w = new BrakeWake();
+        check("stray messages minutes apart never count", w.feed(0) || w.feed(60_000) || w.feed(120_000), false);
         if (fails > 0) { System.out.println(fails + " failed"); System.exit(1); }
     }
 }

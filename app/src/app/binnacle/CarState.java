@@ -228,7 +228,7 @@ public final class CarState {
     /**
      * Someone is at or in the car: a door other than the boot or frunk is open, or it is in Drive or Reverse. The car also
      * wakes by itself while parked (about every 30 min on the owner's car, 3 Dec 2026) with every
-     * door shut; the brake pedal isn't in the feed, so this is the dash's sign that it's in use.
+     * door shut. The brake pedal isn't in the feed; the speed data it starts is counted by BrakeWake.
      */
     static boolean someoneAtCar(int doors, int gear) {
         return (doors > 0 && (doors & ~BOOT_FRUNK) != 0) || gear == GEAR_D || gear == GEAR_R;

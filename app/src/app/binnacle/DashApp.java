@@ -142,7 +142,7 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
             // the car sleeping (screen off in Park): CarPlay auto-connect waits for someone at the car again.
             // Here, not in the dash screen, so it holds whether or not the dash exists then.
             @Override public void onReceive(android.content.Context c, android.content.Intent i) {
-                if (!car.moving() && car.speedKmh() < 1) CarPlayAuto.carSleeps();
+                if (!car.moving() && car.speedKmh() < 1) { brakeWake.reset(); CarPlayAuto.carSleeps(); }
             }
         }, new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF));
         watchLogger();
@@ -533,6 +533,8 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
     static final String POWER_ESTIMATED = "power_estimated";
     private boolean powerEstimatedSaved;
 
+    /** Speed data after a wake: the brake pedal woke the car (CarPlay auto-connect). Main thread only. */
+    private final BrakeWake brakeWake = new BrakeWake();
     private final EfficiencyTracker efficiency = new EfficiencyTracker();
     /** Energy use since the dash started (fed on every code 10, whichever app is in front). */
     public EfficiencyTracker efficiency() { return efficiency; }
@@ -556,6 +558,8 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
             }
             if (code == 16) onFrontCam(car.frontCamRequest);
             if ((code == 11 || code == 15) && !demo) CarPlayAuto.seeCar(car.someoneAtCar());   // someone at the car
+            if (code == 10 && !demo && brakeWake.feed(android.os.SystemClock.elapsedRealtime()))
+                CarPlayAuto.seeCar(true);              // speed data keeps coming: the brake woke the car
             if (stockFallbackOpen && !lastFrontCam && !demo
                     && (car.speedKmh() > CAMERA_OFF_KMH || car.gear == CarState.GEAR_P)) closeStockFallback();
             if (!demo) Updater.Status.gear(this, car.gear == CarState.GEAR_P);   // opens a held install screen in Park
