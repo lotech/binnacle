@@ -745,6 +745,7 @@ class AirPlaySession(
     }
 
     private fun runEventRead(socket: Socket) {
+        var reason = "session closed"
         try {
             val input = BufferedInputStream(socket.getInputStream())
             val output = BufferedOutputStream(socket.getOutputStream())
@@ -753,12 +754,20 @@ class AirPlaySession(
             val buffer = ByteArray(READ_CHUNK_BYTES)
             while (!closed.get()) {
                 val count = input.read(buffer)
-                if (count < 0) break
-                val cipher = eventCipher ?: break
+                if (count < 0) {
+                    reason = "phone closed it"
+                    break
+                }
+                val cipher = eventCipher
+                if (cipher == null) {
+                    reason = "no event key"
+                    break
+                }
                 encrypted += buffer.copyOf(count)
                 val decrypted = try {
                     cipher.decrypt(encrypted)
                 } catch (error: Exception) {
+                    reason = "decrypt failed: ${error.message ?: error.javaClass.simpleName}"
                     Log.e(TAG, "airplay event decrypt failed encrypted=${encrypted.size}", error)
                     break
                 }
@@ -790,13 +799,16 @@ class AirPlaySession(
             }
         } catch (error: Throwable) {
             // Throwable: an Error from a malformed command must not take the app down (audit X3)
+            reason = "read failed: ${error.message ?: error.javaClass.simpleName}"
             if (!closed.get()) Log.e(TAG, "airplay event read failed", error)
         } finally {
-            debugLog("airplay event connection closed")
+            // in the session log too (owner's drive, 5 Dec: a drop began here and only logcat,
+            // since rolled over, said whether the phone closed it or the read failed)
+            debugLog("airplay event connection closed: $reason")
             if (eventSocket === socket) eventSocket = null
             eventCipher = null
             safeClose(socket)
-            if (!closed.get()) close()
+            if (!closed.get()) close("event connection closed ($reason)")
         }
     }
 
