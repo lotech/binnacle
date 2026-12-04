@@ -81,6 +81,8 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         SwipeCard.link(left.card, right.card);          // a page shows in one column at a time
         left.card.setPlayer(resumeCarPlay);
         right.card.setPlayer(resumeCarPlay);
+        left.card.setOnPage(turnCheck);
+        right.card.setOnPage(turnCheck);
         centre.setDialListener(new CentreView.DialListener() {
             @Override public void onDialShown(float shown) { left.onDialShown(shown); }
         });
@@ -222,6 +224,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
     private void setNowPlaying(NowPlaying now) {
         right.card.setNowPlaying(now);
         left.card.setNowPlaying(now);
+        refreshTurn();      // music coming or going can move Navigation between the cards
     }
 
     /**
@@ -283,9 +286,15 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         boolean dashView = carplayMode == CARPLAY_OFF && !camera.isRunning();
         banner.setDashView(dashView);      // phone notifications too: only over the dash's own view
         app.holdPhoneAlerts(camera.isRunning());   // one that comes in under the camera shows after it
-        boolean show = latestRoute != null && dashView && app.prefs().getBoolean(Route.NEXT_TURN_KEY, true);
+        boolean show = latestRoute != null && dashView && app.prefs().getBoolean(Route.NEXT_TURN_KEY, true)
+                && !left.card.showsNavigation() && !right.card.showsNavigation();   // the card shows it already
         banner.setTurn(show ? latestRoute.turn : null);
     }
+
+    /** A swipe card's page may have changed: the next-turn card shows only while neither has Navigation. */
+    private final Runnable turnCheck = new Runnable() {
+        @Override public void run() { refreshTurn(); }
+    };
 
     /** End CarPlay tapped while the link was down: disconnect when it comes up before this (uptime ms). */
     private long endWhenLinkedUntil;

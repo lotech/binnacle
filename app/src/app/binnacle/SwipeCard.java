@@ -113,9 +113,27 @@ final class SwipeCard {
         }
         host.invalidate();
         if (other != null) other.host.invalidate();
+        pageMoved();
     }
 
     boolean shown() { return shown; }
+
+    /** Told when the page on screen may have changed (DashActivity: the next-turn card). */
+    private Runnable onPage;
+
+    void setOnPage(Runnable r) { onPage = r; }
+
+    private void pageMoved() {
+        if (onPage != null) onPage.run();
+    }
+
+    /**
+     * The Navigation page is up on this card: the next-turn card over the centre stands down
+     * meanwhile, as it would show the same turn twice (owner, 5 Dec).
+     */
+    boolean showsNavigation() {
+        return shown && route != null && page() == PAGE_NAV;
+    }
 
     /** Kept page per layout, or -1: automatic. */
     private int pinnedSingle, pinnedMulti;
@@ -279,6 +297,7 @@ final class SwipeCard {
     private void changed() {
         host.invalidate();
         if (other != null) other.host.invalidate();
+        pageMoved();
     }
 
     private final Paint pinFill = Style.fill(Style.MUTED), pinStroke = Style.stroke(Style.MUTED, 2f);
