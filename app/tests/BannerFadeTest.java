@@ -43,6 +43,9 @@ public class BannerFadeTest {
         b.step(new PhoneAlert(7, "Messages", "Sam", "On my way", false), 16);
         check("the same notification again: no fade", b.level == 1 && b.settled(b.shown));
 
+        check("a reused uid with a different message is a new notification",
+                !BannerFade.sameSlot(msg, new PhoneAlert(7, "Messages", "Alex", "Running late", false)));
+
         b.step(null, f / 4);
         check("gone: fades out", b.shown instanceof PhoneAlert && Math.abs(b.level - 0.75f) < 1e-4);
         b.step(null, f);

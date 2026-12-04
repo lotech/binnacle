@@ -16,7 +16,10 @@ final class BannerFade {
     /** The same place in the fade: the same notification, or the same turn at any distance. */
     static boolean sameSlot(Object a, Object b) {
         if (a == null || b == null) return a == b;
-        if (a instanceof PhoneAlert && b instanceof PhoneAlert) return ((PhoneAlert) a).uid == ((PhoneAlert) b).uid;
+        if (a instanceof PhoneAlert && b instanceof PhoneAlert) {   // ANCS uids start over when the iPhone links up again
+            PhoneAlert x = (PhoneAlert) a, y = (PhoneAlert) b;
+            return x.uid == y.uid && x.app.equals(y.app) && x.sender.equals(y.sender) && x.message.equals(y.message);
+        }
         if (a instanceof Route.Turn && b instanceof Route.Turn) {
             Route.Turn x = (Route.Turn) a, y = (Route.Turn) b;
             return x.type == y.type && x.text.equals(y.text) && x.road.equals(y.road);

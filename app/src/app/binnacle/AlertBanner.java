@@ -87,7 +87,23 @@ final class AlertBanner extends View {
                 && a.text.equals(b.text) && a.road.equals(b.road);
     }
 
+    /** Off screen (the car asleep): what was showing is stale, so nothing fades out of it later. */
+    @Override protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility != VISIBLE) clearNow();
+    }
+
+    private void clearNow() {
+        fade.shown = null;
+        fade.level = 0;
+        lastFrame = 0;
+    }
+
     @Override protected void onDraw(Canvas c) {
+        if (!dashView) {      // CarPlay or the camera is up: gone at once, never fading over them
+            clearNow();
+            return;
+        }
         Object want = alert();
         if (want == null) want = turn;
         long now = SystemClock.uptimeMillis();
@@ -99,7 +115,8 @@ final class AlertBanner extends View {
         Object shown = fade.shown;
         float level = fade.level;
         if (shown == null || level <= 0) return;
-        int save = level < 1 ? c.saveLayerAlpha(0, 0, getWidth(), getHeight(), Math.round(255 * level)) : c.save();
+        // the layer only as deep as the card and its shadow (the turn card's 134 design px + 40)
+        int save = level < 1 ? c.saveLayerAlpha(0, 0, getWidth(), 174 * getHeight() / Style.DESIGN_H, Math.round(255 * level)) : c.save();
         c.translate(0, (1 - level) * -10 * getHeight() / Style.DESIGN_H);   // a small drop as it comes in
         if (shown instanceof PhoneAlert) drawAlert(c, (PhoneAlert) shown); else drawTurn(c, (Route.Turn) shown);
         c.restoreToCount(save);
@@ -258,7 +275,9 @@ final class AlertBanner extends View {
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
-        if (alert() == null || !(fade.shown instanceof PhoneAlert)) return false;
+        // only the notification actually on the card (not one fading out for the next, or a turn)
+        PhoneAlert a = alert();
+        if (a == null || fade.level <= 0 || !(fade.shown instanceof PhoneAlert) || !BannerFade.sameSlot(fade.shown, a)) return false;
         boolean on = box.contains(e.getX() / scale, e.getY() / scale);
         if (!on) return false;
         if (e.getAction() == MotionEvent.ACTION_UP) {
