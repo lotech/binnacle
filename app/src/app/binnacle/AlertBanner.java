@@ -32,7 +32,8 @@ final class AlertBanner extends View {
     private final DashApp app;
     private final Paint card = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG),
             dot = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final TextPaint head = new TextPaint(Paint.ANTI_ALIAS_FLAG), body = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint head = new TextPaint(Paint.ANTI_ALIAS_FLAG), body = new TextPaint(Paint.ANTI_ALIAS_FLAG),
+            big = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final RectF box = new RectF(), glyph = new RectF();
     private final Paint arrow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -47,6 +48,8 @@ final class AlertBanner extends View {
     private final BannerFade fade = new BannerFade();
     /** The card's top, design px (30 until 4 Dec: higher, off the dial's top labels). */
     private static final float TOP = 16;
+    /** Both cards' width, design px (760 until 4 Dec, owner: a quarter narrower, the same for both). */
+    private static final float CARD_W = 570;
     private long lastFrame;
     /** Called on a tap on a notification (it is dismissed too); null for none. */
     private Runnable onAlertTap;
@@ -71,6 +74,7 @@ final class AlertBanner extends View {
         edge.setStrokeWidth(2);
         head.setTypeface(Style.BODY_BOLD);
         body.setTypeface(Style.BODY);
+        big.setTypeface(Style.BODY_BOLD);
         arrow.setStyle(Paint.Style.STROKE);
         arrow.setStrokeWidth(9);
         arrow.setStrokeCap(Paint.Cap.ROUND);
@@ -137,7 +141,7 @@ final class AlertBanner extends View {
         boolean parked = app.car.gear == CarState.GEAR_P && app.car.speedKmh() < 1;
         boolean showText = parked && !a.message.isEmpty() && !a.missedCall;
         scale = getHeight() / Style.DESIGN_H;
-        float w = getWidth() / scale, cw = Math.min(w - 28 - 80, 760), h = showText ? 104 : 66;
+        float w = getWidth() / scale, cw = Math.min(w - 28 - 80, CARD_W), h = showText ? 104 : 66;
         box.set((w - cw) / 2, TOP, (w + cw) / 2, TOP + h);
         dot.setColor(a.missedCall ? Style.BAD : Style.ACCENT);
         head.setColor(Style.FG);
@@ -163,27 +167,48 @@ final class AlertBanner extends View {
         c.restore();
     }
 
+    /**
+     * The arrow, the distance as big as the arrow (units smaller beside it), then the move on one
+     * line and the road below it (owner, 4 Dec).
+     */
     private void drawTurn(Canvas c, Route.Turn t) {
         scale = getHeight() / Style.DESIGN_H;
-        float w = getWidth() / scale, cw = Math.min(w - 28 - 80, 760);
+        float w = getWidth() / scale, cw = Math.min(w - 28 - 80, CARD_W);
         box.set((w - cw) / 2, TOP, (w + cw) / 2, TOP + 88);   // 104 tall until 4 Dec: it hid the dial's top labels
         arrow.setColor(Style.ACCENT);
+        big.setColor(Style.FG);
         head.setColor(Style.FG);
-        body.setColor(Style.FG);
-        Style.size(head, 30);
+        body.setColor(Style.MUTED);
+        Style.size(big, 72);
+        Style.size(head, 26);
         Style.size(body, 22);
 
         c.save();
         c.scale(scale, scale);
         drawCard(c);
         c.save();
-        c.translate(box.left + 58, box.centerY());
+        c.translate(box.left + 54, box.centerY());
         c.scale(0.85f, 0.85f);
         drawArrow(c, t.arrow());
         c.restore();
-        float x = box.left + 108, textW = box.right - 24 - x;
-        c.drawText(TextUtils.ellipsize(t.distanceLine(), head, textW, TextUtils.TruncateAt.END).toString(), x, box.top + 40, head);
-        c.drawText(TextUtils.ellipsize(t.instruction(), body, textW, TextUtils.TruncateAt.END).toString(), x, box.top + 72, body);
+        // the digits' tops and bottoms line up with the arrow's (it is about 54 tall here)
+        float base = box.centerY() + 26, x = box.left + 100;
+        String num = t.distance.isEmpty() ? t.distanceLine() : t.distance;
+        num = TextUtils.ellipsize(num, big, cw * 0.4f, TextUtils.TruncateAt.END).toString();
+        c.drawText(num, x, base, big);
+        x += big.measureText(num) + 6;
+        if (!t.distance.isEmpty() && !t.units.isEmpty()) {
+            c.drawText(t.units, x, base, head);
+            x += head.measureText(t.units);
+        }
+        x += 26;
+        float textW = box.right - 24 - x;
+        if (textW > 40) {
+            String place = t.place();
+            float moveY = place.isEmpty() ? box.centerY() + 9 : box.top + 39;
+            c.drawText(TextUtils.ellipsize(t.action(), head, textW, TextUtils.TruncateAt.END).toString(), x, moveY, head);
+            if (!place.isEmpty()) c.drawText(TextUtils.ellipsize(place, body, textW, TextUtils.TruncateAt.END).toString(), x, base, body);
+        }
         c.restore();
     }
 
