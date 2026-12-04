@@ -79,8 +79,8 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         right = new RightPanelView(this, app);
         right.setDockListener(this);
         SwipeCard.link(left.card, right.card);          // a page shows in one column at a time
-        left.card.setOnPlay(resumeCarPlay);
-        right.card.setOnPlay(resumeCarPlay);
+        left.card.setPlayer(resumeCarPlay);
+        right.card.setPlayer(resumeCarPlay);
         centre.setDialListener(new CentreView.DialListener() {
             @Override public void onDialShown(float shown) { left.onDialShown(shown); }
         });
@@ -247,11 +247,17 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
     }
 
     /**
-     * A tap on paused music (the Now playing page): CarPlay's own play key, the same media key the
-     * steering wheel's play button sends through CarPlayLink (no new call to xcertplay).
+     * A tap on paused music (the Now playing page): CarPlay's play media key through CarPlayLink's
+     * existing key call (ICarPlayEmbed sendKey, as the steering wheel's play button uses while
+     * CarPlay is on screen; no new call to xcertplay). Also from the left card, while CarPlay is
+     * behind the dial: the tap is on CarPlay's own music, so it goes to CarPlay there too.
      */
-    private final Runnable resumeCarPlay = new Runnable() {
-        @Override public void run() {
+    private final SwipeCard.Player resumeCarPlay = new SwipeCard.Player() {
+        @Override public boolean canPlay() {
+            return carplayLink.state() == CarPlayLink.STATE_STREAMING;
+        }
+
+        @Override public void play() {
             long t = SystemClock.uptimeMillis();
             if (carplayLink.key(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY, 0))) {
                 carplayLink.key(new KeyEvent(t, t, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY, 0));
@@ -324,6 +330,8 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             boolean ready = state == CarPlayLink.STATE_STREAMING
                     || (state == CarPlayLink.STATE_CONNECTING && CarPlayStage.ready(stage));
             if (ready != carplayConnected) { carplayConnected = ready; showNowPlaying(); }
+            right.card.carPlayChanged();    // the paused page's play button needs a streaming session
+            left.card.carPlayChanged();
             right.setCarPlayStatus(ready ? RightPanelView.CARPLAY_CONNECTED
                     : state == CarPlayLink.STATE_CONNECTING ? RightPanelView.CARPLAY_CONNECTING : RightPanelView.CARPLAY_NONE);
             watchCarPlayLost(state);

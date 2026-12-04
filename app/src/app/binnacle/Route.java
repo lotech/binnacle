@@ -16,6 +16,11 @@ final class Route {
     final long remainingS, etaS;
     /** Where the route goes ("Home", a place or an address), or "". */
     final String destination;
+    /**
+     * When the trip ends (ms since 1970): the iPhone's arrival time, else the time left counted
+     * from when this message came, so it holds still between messages; -1 when neither is known.
+     */
+    final long arriveMs;
 
     Route(long distanceM) {
         this(distanceM, null);
@@ -31,6 +36,8 @@ final class Route {
         this.remainingS = remainingS >= 0 ? remainingS : -1;
         this.etaS = etaS > 0 ? etaS : -1;
         this.destination = destination == null ? "" : destination.trim();
+        this.arriveMs = this.etaS > 0 ? this.etaS * 1000
+                : this.remainingS >= 0 ? System.currentTimeMillis() + this.remainingS * 1000 : -1;
     }
 
     /** Time left for the navigation card: "1 min" (never "0"), "18 min", "1 h 5 min", "2 h"; "" when unknown. */

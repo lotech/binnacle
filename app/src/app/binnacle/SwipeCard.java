@@ -153,10 +153,20 @@ final class SwipeCard {
         host.invalidate();
     }
 
-    /** Resumes CarPlay's playback (a media key to the iPhone): a tap on the paused Now playing page. */
-    private Runnable onPlay;
+    /** Resumes CarPlay's playback (DashActivity: a media key to the iPhone). */
+    interface Player {
+        /** CarPlay would take a play key now (its session is up). */
+        boolean canPlay();
+        void play();
+    }
 
-    void setOnPlay(Runnable r) { onPlay = r; }
+    /** Plays paused music again: a tap on the paused Now playing page. */
+    private Player player;
+
+    void setPlayer(Player p) { player = p; }
+
+    /** CarPlay's state changed (whether it takes a play key): redraws the play button. */
+    void carPlayChanged() { host.invalidate(); }
 
     /** CarPlay fills the centre window (DashActivity): the right card takes Navigation or Now playing. */
     private boolean carplayCentre;
@@ -239,6 +249,9 @@ final class SwipeCard {
 
     /** The next page round the loop in direction dir, skipping the page the other card shows. */
     private int step(int from, int dir, int skip) {
+        // a page that went since the last draw (the route ended, the music went): from the page
+        // the card shows now instead, so a swipe never keeps a page that isn't there
+        if (!available(from)) from = page();
         int n = pages(), i = indexOf(from, n);
         if (i < 0) return from;
         for (int k = 0; k < n; k++) {
@@ -288,6 +301,8 @@ final class SwipeCard {
     private boolean cardMoving;
     /** The page the card last settled on: the same page stays put when pages come or go around it. */
     private int settledPage = -1;
+    /** The pages there were at the last draw, one bit each: positions in the loop change with them. */
+    private int drawnPages = -1;
 
     /**
      * Draws the card in its frame. It slides between its pages over CARD_SLIDE_MS per page when it
@@ -297,10 +312,21 @@ final class SwipeCard {
         int pageId = cardPage();
         int count = pages();
         int page = Math.max(0, indexOf(pageId, count));   // position in the loop of pages there now
+        int mask = 0;
+        for (int i = 0; i < count; i++) mask |= 1 << visible[i];
         long now = SystemClock.uptimeMillis();
         // no slide on the first frame, nor when a page comes or goes beside the one showing (Now
-        // playing appearing moves Navigation one place along, but it is the same page)
-        if (Float.isNaN(cardPos) || (!cardMoving && pageId == settledPage)) cardPos = page;
+        // playing appearing moves Navigation one place along, but it is the same page). Pages that
+        // change mid-slide leave the slide's place meaningless in the new order: it ends there and then
+        boolean reordered = mask != drawnPages && drawnPages != -1;
+        drawnPages = mask;
+        if (Float.isNaN(cardPos) || (!cardMoving && pageId == settledPage) || (reordered && cardMoving)) {
+            cardPos = page;
+            cardMoving = false;
+        } else if (reordered) {
+            int was = indexOf(settledPage, count);   // the settled page's new place, slid from there
+            cardPos = was >= 0 ? was : page;
+        }
         // the pages loop (owner, 5 Nov): slide the short way round, from last to first included
         float goal = page;
         while (goal - cardPos > count / 2f) goal -= count;
@@ -401,10 +427,11 @@ final class SwipeCard {
                 if (Math.abs(x - swipeX) > SWIPE_MIN && Math.abs(x - swipeX) > Math.abs(y - swipeY)) {
                     int next = step(shownPage, x < swipeX ? 1 : -1, otherPage());   // the pages loop round
                     setPinned(next, touchMulti);                    // kept for this layout
-                } else if (Math.hypot(x - swipeX, y - swipeY) <= SWIPE_MIN / 2 && paused() && !cardMoving) {
+                } else if (Math.hypot(x - swipeX, y - swipeY) <= SWIPE_MIN / 2 && shownPage == PAGE_MEDIA
+                        && playable() && !cardMoving) {
                     // a tap on paused music plays it again (owner, 4 Dec)
                     host.playSoundEffect(android.view.SoundEffectConstants.CLICK);
-                    onPlay.run();
+                    player.play();
                 }
                 swipeX = Float.NaN;
                 return true;
@@ -559,10 +586,13 @@ final class SwipeCard {
         c.drawText(tyreUnit(), x, y + 22, tyreLbl);
     }
 
-    /** The Now playing page is on the card, settled, with its music paused and a way to resume it. */
-    private boolean paused() {
+    /**
+     * The music is paused and a tap can play it: the iPhone takes media controls (its media
+     * remote is up) and CarPlay's session takes keys. Otherwise the page is grey with no button.
+     */
+    private boolean playable() {
         NowPlaying np = nowPlaying;
-        return shownPage == PAGE_MEDIA && np != null && !np.playing && onPlay != null;
+        return np != null && !np.playing && np.controls && player != null && player.canPlay();
     }
 
     // Now playing page layout (design px): a big cover, then title and artist (owner, 5 Nov: no
@@ -604,7 +634,7 @@ final class SwipeCard {
             c.drawRoundRect(r, 12, 12, npArtBg);
             if (!paused) musicNote(c, cx, artCy);
         }
-        if (paused) {
+        if (paused && playable()) {
             // a play button over the cover: the theme's text colour, the mark cut out in the card's
             playDisc.setColor(Style.FG);
             playDisc.setAlpha(230);
@@ -639,6 +669,8 @@ final class SwipeCard {
     private final Paint navArrive = Style.text(Style.BODY_BOLD, 22, Style.FG, Paint.Align.CENTER);
     private final Paint navLeft = Style.text(Style.BODY, 18, Style.MUTED, Paint.Align.CENTER);
     private final java.util.Date navEta = new java.util.Date();
+    /** The unit's 12 or 24-hour clock (a change of either rebuilds the dash). */
+    private java.text.DateFormat timeFormat;
 
     /**
      * Navigation (Apple Maps over CarPlay, owner 4 Dec): the next turn as the next-turn card has it
@@ -670,15 +702,15 @@ final class SwipeCard {
 
         line.setColor(Style.LINE);
         c.drawRect(X0 + 28, NAV_RULE_Y - 0.75f, X1 - 28, NAV_RULE_Y + 0.75f, line);
-        long eta = rt.etaS > 0 ? rt.etaS * 1000
-                : rt.remainingS >= 0 ? System.currentTimeMillis() + rt.remainingS * 1000 : -1;
+        long eta = rt.arriveMs;
         String left = t != null ? km : "";
         String time = Route.timeLeftText(rt.remainingS);
         if (!time.isEmpty()) left = left.isEmpty() ? time : left + " · " + time;
         float leftY = NAV_LEFT_Y;
         if (eta > 0) {
             navEta.setTime(eta);
-            String arrive = "Arrive " + android.text.format.DateFormat.getTimeFormat(host.getContext()).format(navEta);
+            if (timeFormat == null) timeFormat = android.text.format.DateFormat.getTimeFormat(host.getContext());
+            String arrive = "Arrive " + timeFormat.format(navEta);
             Style.size(navArrive, 22);
             navArrive.setColor(Style.FG);
             c.drawText(ellipsize(arrive, navArrive, textW), cx, NAV_ARRIVE_Y, navArrive);

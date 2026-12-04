@@ -34,7 +34,12 @@ public class RouteTest {
                 && "Queen Street".equals(full.destination));
         Route bare = new Route(12000, null, -1, 0, null);
         check("unknown time and arrival are -1, no destination is empty", bare.remainingS == -1 && bare.etaS == -1
-                && "".equals(bare.destination));
+                && "".equals(bare.destination) && bare.arriveMs == -1);
+        check("arrival from the iPhone's time", full.arriveMs == 1796400000L * 1000);
+        long before = System.currentTimeMillis();
+        Route noEta = new Route(12000, null, 600, -1, null);
+        check("no arrival time: time left from when it came", noEta.arriveMs >= before + 600_000
+                && noEta.arriveMs <= System.currentTimeMillis() + 600_000);
 
         // the next turn, shaped like what Apple Maps sends (made-up roads: never a real address here)
         check("distance as the iPhone shows it", "300 m".equals(new Route.Turn("300", "m", 1, "Main St", "Main St").distanceLine()));
