@@ -665,14 +665,14 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             if (netMode == RightPanelView.NET_WIFI) { right.netNote("On home Wi-Fi", false); return; }
             boolean running = carplayLink.connected() && CarPlayLink.running(carplayLink.state());
             if (running && WifiScans.pausedForCarPlay(app.prefs())) {
-                // scanning is paused for CarPlay: offer to end it, then rejoin (owner, 5 Nov: there
-                // was no way to end CarPlay from the dash)
-                BinnacleDialog.show(this, "CarPlay is on", "End CarPlay and rejoin home Wi-Fi?",
-                        new String[]{"Cancel", "End CarPlay"}, true, new BinnacleDialog.Choice() {
+                // scanning is paused for CarPlay: join home Wi-Fi alongside it, after a warning
+                // (owner, 4 Dec: he almost never wants CarPlay ended here, and the two work together;
+                // End CarPlay stays in Settings -> Display)
+                BinnacleDialog.show(this, "Connect to home Wi-Fi?", "CarPlay audio may be affected while the dash is on another Wi-Fi network.",
+                        new String[]{"Cancel", "Connect"}, true, new BinnacleDialog.Choice() {
                             @Override public void chosen(int index) {
                                 if (index != 1) return;
-                                endCarPlay.run();                          // xcertplay stops and stays stopped
-                                WifiScans.rejoin(DashActivity.this, app.prefs(), false, netNote);
+                                WifiScans.rejoin(DashActivity.this, app.prefs(), true, true, netNote);
                             }
                         });
                 return;

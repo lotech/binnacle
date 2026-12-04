@@ -107,11 +107,20 @@ final class WifiScans {
     }
 
     static void rejoin(Context context, SharedPreferences prefs, final boolean carplayRunning, final Note note) {
+        rejoin(context, prefs, carplayRunning, false, note);
+    }
+
+    /**
+     * pauseOverride: the user confirmed joining home Wi-Fi while CarPlay runs with scanning paused
+     * (owner, 4 Dec: the dialog offered to end CarPlay, but he wants both; scans come back on until
+     * the next CarPlay start pauses them again).
+     */
+    static void rejoin(Context context, SharedPreferences prefs, final boolean carplayRunning, boolean pauseOverride, final Note note) {
         if (!supported()) {
             note.show("Join Wi-Fi in Android's settings", false);
             return;
         }
-        if (carplayRunning && prefs.getBoolean(KEY, DEFAULT)) {
+        if (carplayRunning && !pauseOverride && prefs.getBoolean(KEY, DEFAULT)) {
             note.show("Wi-Fi scanning is paused while CarPlay runs", false);
             return;
         }
