@@ -421,6 +421,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         centre.setCovered(mode != CARPLAY_OFF);   // the scene under CarPlay stops drawing (audit D9)
         left.setCentreCovered(mode == CARPLAY_CENTRE || camera.isRunning());   // its Autopilot cue
         right.card.setCarPlayCentre(mode == CARPLAY_CENTRE && !camera.isRunning());   // Now playing moves right
+        right.setCarPlayShown(mode != CARPLAY_OFF);
         carplay.setRounded(!full);
         centreFrame.requestLayout();
         refreshTurn();
