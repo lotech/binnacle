@@ -652,7 +652,7 @@ final class SwipeCard {
         npTitle.setColor(paused ? Style.MUTED : Style.FG);
         c.drawText(ellipsize(np.title.isEmpty() ? np.app : np.title, npTitle, textW), cx, NP_TITLE_Y, npTitle);
         Style.size(npArtist, 17);
-        npArtist.setColor(paused ? Style.DIM : Style.MUTED);
+        npArtist.setColor(Style.MUTED);    // not DIM while paused: too faint to read (about 2:1)
         String by = np.artist.isEmpty() ? np.album : np.artist;
         if (!by.isEmpty()) c.drawText(ellipsize(by, npArtist, textW), cx, NP_ARTIST_Y, npArtist);
     }
