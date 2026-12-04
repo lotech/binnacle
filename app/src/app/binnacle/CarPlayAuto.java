@@ -8,10 +8,11 @@ import android.os.SystemClock;
 import android.util.Log;
 
 /**
- * CarPlay auto-connect (Apps → Settings → General, off by default; issue #90): when the dash starts
+ * CarPlay auto-connect (Apps → Display, off by default; issue #90): when the dash starts
  * and when the screen comes back on after the car slept, CarPlay is started the same way the dock's
  * CarPlay button starts it, but behind the dash. It waits for someone at the car first (a door, not the boot or frunk,
- * opens, or Drive or Reverse: {@link CarState#someoneAtCar}): the car also wakes by itself while
+ * opens, or Drive or Reverse: {@link CarState#someoneAtCar}; or the brake pedal wakes the car and speed data starts:
+ * {@link BrakeWake}): the car also wakes by itself while
  * parked, and a wake with every door shut connected the owner's iPhone from inside the house
  * (3 Dec 2026). Nothing shows while it tries: someone else in the
  * car (no paired iPhone in range) sees no "Connecting" window and no "couldn't connect". If the
@@ -55,7 +56,7 @@ final class CarPlayAuto {
     private static boolean pending;
     private static long waitingSince;
     /**
-     * A door opened or the car was in Drive/Reverse since the car last slept. Kept by DashApp
+     * A door opened, the brake woke the car or it was in Drive/Reverse since the car last slept. Kept by DashApp
      * for the whole process (seeCar, carSleeps), so a door opened while the dash is stopped (screen
      * still off, or another app in front) still counts.
      */
@@ -116,7 +117,7 @@ final class CarPlayAuto {
         handler.removeCallbacksAndMessages(null);
     }
 
-    /** Live car data (DashApp, every gear or doors message, not the demo feed). */
+    /** Live car data (DashApp: every gear or doors message, and a run of speed messages; not the demo feed). */
     static void seeCar(boolean atCar) {
         if (atCar) someoneIn = true;
     }
@@ -129,7 +130,7 @@ final class CarPlayAuto {
 
     private void request(String why) {
         if (OFF.equals(mode(prefs))) return;
-        Log.i(TAG, "CarPlay auto-connect: " + why + (someoneIn ? "" : "; waiting for a door or a gear"));
+        Log.i(TAG, "CarPlay auto-connect: " + why + (someoneIn ? "" : "; waiting for the brake, a door or a gear"));
         pending = true;
         counted = someoneIn;
         waitingSince = SystemClock.uptimeMillis();

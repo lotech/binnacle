@@ -170,7 +170,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
      * was still in the centre and started at once, before the car's Bluetooth was back (owner,
      * 5 Nov). So when the screen goes off while parked, CarPlay ends and the dash goes back to its own view; on
      * wake CarPlay waits for a tap on CarPlay (the owner's choice), unless CarPlay auto-connect is
-     * on (CarPlayAuto: it waits for a door or a gear, then the car's Bluetooth audio, then tries behind the dash).
+     * on (CarPlayAuto: it waits for the brake, a door or a gear, then the car's Bluetooth audio, then tries behind the dash).
      */
     private final BroadcastReceiver screenOff = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
