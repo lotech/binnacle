@@ -8,7 +8,7 @@ import android.os.SystemClock;
 import android.util.Log;
 
 /**
- * CarPlay auto-connect (Apps → Settings → General, off by default; issue #90): when the dash starts
+ * CarPlay auto-connect (Apps → Display, off by default; issue #90): when the dash starts
  * and when the screen comes back on after the car slept, CarPlay is started the same way the dock's
  * CarPlay button starts it, but behind the dash. It waits for someone at the car first (a door, not the boot or frunk,
  * opens, or Drive or Reverse: {@link CarState#someoneAtCar}; or the brake pedal wakes the car and speed data starts:

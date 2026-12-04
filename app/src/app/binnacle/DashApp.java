@@ -558,8 +558,11 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
             }
             if (code == 16) onFrontCam(car.frontCamRequest);
             if ((code == 11 || code == 15) && !demo) CarPlayAuto.seeCar(car.someoneAtCar());   // someone at the car
-            if (code == 10 && !demo && brakeWake.feed(android.os.SystemClock.elapsedRealtime()))
-                CarPlayAuto.seeCar(true);              // speed data keeps coming: the brake woke the car
+            // real speed readings keep coming with the screen on: the brake woke the car (255, sent while
+            // charging and for a moment at a wake, doesn't count)
+            if (code == 10 && !demo && data.containsKey("carspeed") && !car.noSpeed
+                    && screenOn() && brakeWake.feed(android.os.SystemClock.elapsedRealtime()))
+                CarPlayAuto.seeCar(true);
             if (stockFallbackOpen && !lastFrontCam && !demo
                     && (car.speedKmh() > CAMERA_OFF_KMH || car.gear == CarState.GEAR_P)) closeStockFallback();
             if (!demo) Updater.Status.gear(this, car.gear == CarState.GEAR_P);   // opens a held install screen in Park
