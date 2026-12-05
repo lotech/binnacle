@@ -91,7 +91,9 @@
 >   reconnects, instead of staying "connected" with nothing coming in
 > - Music that starts before the car's Bluetooth audio has connected is held for as long as the
 >   dash stays paired with a car (it used to play on the dash's own speaker after 20 s, which can't
->   be heard in the car), and released the moment the car link is back
+>   be heard in the car), and released the moment the car link is back. Meanwhile it asks the
+>   dash's Bluetooth to connect phone audio and music to the paired car every 10 s, up to 12 times
+>   (`CarBluetoothRetry`: after a sleep Android tries the car only once)
 > - The saved session log says why the event connection closed (the iPhone closed it, or a read
 >   failed), and marks a jump of the dash's clock, so a clock change can't fake or hide a gap
 > - With Debug logs off, the saved session log keeps no personal data: iAP2 messages keep only

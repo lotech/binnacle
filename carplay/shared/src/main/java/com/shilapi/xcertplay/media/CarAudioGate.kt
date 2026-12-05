@@ -29,12 +29,16 @@ internal object CarAudioGate {
     @Volatile private var lastCheck = 0L
     @Volatile private var lastHolding = false
     private var appContext: Context? = null
+    /** The session's file log (from the music start), so hold and release lines are kept with it. */
+    @Volatile private var fileLog: (String) -> Unit = {}
 
     /** Music is starting (a new media stream): hold it if the car's audio isn't connected yet. */
     fun onMusicStart(context: Context, log: (String) -> Unit) {
         val app = context.applicationContext
         appContext = app
+        fileLog = log
         if (CarLinkVolume.musicGoesToBluetooth(app) || !pairedWithCarAudio()) {
+            if (held) CarBluetoothRetry.stop()
             held = false
             return
         }
@@ -44,11 +48,13 @@ internal object CarAudioGate {
         lastHolding = true
         held = true
         log("music held until the car's Bluetooth audio connects")
+        CarBluetoothRetry.start(app, log)
     }
 
     /** True while music should be dropped. Cheap enough for every audio buffer. */
-    fun holding(log: (String) -> Unit): Boolean {
+    fun holding(logcat: (String) -> Unit): Boolean {
         if (!held) return false
+        val log: (String) -> Unit = { logcat(it); fileLog(it) }
         val now = SystemClock.elapsedRealtime()
         if (now - lastCheck < CHECK_EVERY_MS) return lastHolding
         lastCheck = now
@@ -64,7 +70,10 @@ internal object CarAudioGate {
             }
             else -> true
         }
-        if (!holding) held = false
+        if (!holding) {
+            held = false
+            CarBluetoothRetry.stop()
+        }
         else if (now - reminded >= REMIND_MS) {
             reminded = now
             log("music still held: car Bluetooth audio not connected for ${(now - heldSince) / 1000} s")
