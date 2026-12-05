@@ -676,14 +676,19 @@ final class SwipeCard {
         if (!by.isEmpty()) c.drawText(ellipsize(by, npArtist, textW), cx, NP_ARTIST_Y, npArtist);
     }
 
-    // Navigation page layout (design px): the turn's arrow, its distance and what to do, then a
-    // line under it with the arrival time and what is left of the route
-    private static final float NAV_ARROW_Y = CARD_TOP + 64, NAV_DIST_Y = CARD_TOP + 152,
-            NAV_TEXT_Y = CARD_TOP + 184, NAV_TEXT_GAP = 24, NAV_RULE_Y = CARD_TOP + 232,
-            NAV_ARRIVE_Y = CARD_TOP + 268, NAV_LEFT_Y = CARD_TOP + 296;
+    // Navigation page layout (design px), like the next-turn card (owner, 5 Dec: all too small):
+    // a big arrow beside a large distance and the move on two lines, the road under them at the
+    // body size, then a rule, the arrival time and what is left of the route
+    private static final float NAV_ARROW_X = X0 + 52, NAV_ARROW_Y = CARD_TOP + 70, NAV_ARROW_SCALE = 1.2f,
+            NAV_TEXT_X = X0 + 104, NAV_DIST_Y = CARD_TOP + 72, NAV_MOVE_Y = CARD_TOP + 110,
+            NAV_ROAD_Y = CARD_TOP + 168, NAV_RULE_Y = CARD_TOP + 216,
+            NAV_ARRIVE_Y = CARD_TOP + 254, NAV_LEFT_Y = CARD_TOP + 284;
+    private static final float NAV_DIST = 58, NAV_UNITS = 26, NAV_MOVE = 26, NAV_MOVE_MIN = 21;
     private final Paint navArrow = Style.stroke(Style.ACCENT, 8);
     { navArrow.setStrokeCap(Paint.Cap.ROUND); navArrow.setStrokeJoin(Paint.Join.ROUND); }
-    private final Paint navDist = Style.text(Style.BODY_BOLD, 34, Style.FG, Paint.Align.CENTER);
+    private final Paint navDist = Style.text(Style.DISPLAY, NAV_DIST, Style.FG, Paint.Align.LEFT);
+    private final Paint navUnits = Style.text(Style.BODY_BOLD, NAV_UNITS, Style.FG, Paint.Align.LEFT);
+    private final Paint navMove = Style.text(Style.BODY_BOLD, NAV_MOVE, Style.FG, Paint.Align.LEFT);
     private final Paint navText = Style.text(Style.BODY, 19, Style.FG, Paint.Align.CENTER);
     private final Paint navArrive = Style.text(Style.BODY_BOLD, 22, Style.FG, Paint.Align.CENTER);
     private final Paint navLeft = Style.text(Style.BODY, 18, Style.MUTED, Paint.Align.CENTER);
@@ -693,33 +698,74 @@ final class SwipeCard {
 
     /**
      * Navigation (Apple Maps over CarPlay, owner 4 Dec): the next turn as the next-turn card has it
-     * ("300 m", "Turn left" over "Main St", the arrow), then "Arrive 14:32" and "12 km · 18 min". With
-     * no turn yet, the distance left and where it goes take the turn's place.
+     * (the arrow beside a large "300 m" over "Turn left", "Main St" below), then "Arrive 14:32"
+     * and "12 km · 18 min". With no turn yet, the distance left and where it goes take its place.
      */
     private void drawNavigation(Canvas c) {
         Route rt = route;
         if (rt == null) return;
-        float cx = (X0 + X1) / 2f, textW = X1 - X0 - 32;
+        float cx = (X0 + X1) / 2f, textW = X1 - X0 - 32, sideW = X1 - 12 - NAV_TEXT_X;
         String km = Route.distanceText(Units.distance(app, rt.distanceM / 1000.0)) + " " + Units.distLabel(app);
         Route.Turn t = rt.turn;
         c.save();
-        c.translate(cx, NAV_ARROW_Y);
+        c.translate(NAV_ARROW_X, NAV_ARROW_Y);
+        c.scale(NAV_ARROW_SCALE, NAV_ARROW_SCALE);
         navArrow.setColor(Style.ACCENT);
+        navArrow.setStrokeWidth(8 / NAV_ARROW_SCALE);   // a bigger arrow, the usual stroke
         Icons.turnArrow(c, t != null ? t.arrow() : Route.ARROW_ARRIVE, path, navArrow);
         c.restore();
-        String head = t != null ? t.distanceLine() : km;
-        // the move, then the road under it, as the next-turn card has them (owner, 4 Dec)
-        String what = t != null ? t.action() : rt.destination, place = t != null ? t.place() : "";
-        Style.size(navDist, 34);
+
+        // beside the arrow: the distance (digits large, units smaller), then the move
+        String num, units;
+        if (t != null) {
+            num = t.distance;                   // never a bare unit when the iPhone sent no number
+            units = t.distance.isEmpty() ? "" : t.units;
+        } else {
+            num = Route.distanceText(Units.distance(app, rt.distanceM / 1000.0));
+            units = Units.distLabel(app);
+        }
+        Style.size(navUnits, NAV_UNITS);
+        navUnits.setColor(Style.FG);
+        float unitsW = units.isEmpty() ? 0 : navUnits.measureText(units) + 6;
+        Style.size(navDist, NAV_DIST);
         navDist.setColor(Style.FG);
-        Style.fit(navDist, head, textW);
-        c.drawText(head, cx, NAV_DIST_Y, navDist);
-        Style.size(navText, 19);
-        navText.setColor(Style.FG);
-        String[] lines = place.isEmpty() ? twoLines(what, navText, textW)
-                : new String[] {ellipsize(what, navText, textW), ellipsize(place, navText, textW)};
-        c.drawText(lines[0], cx, NAV_TEXT_Y, navText);
-        if (!lines[1].isEmpty()) c.drawText(lines[1], cx, NAV_TEXT_Y + NAV_TEXT_GAP, navText);
+        // clear of the pin in the corner while this page is kept
+        Style.fit(navDist, num, sideW - unitsW - (pinned() >= 0 ? 22 : 0));
+        c.drawText(num, NAV_TEXT_X, NAV_DIST_Y, navDist);
+        if (!units.isEmpty()) c.drawText(units, NAV_TEXT_X + navDist.measureText(num) + 6, NAV_DIST_Y, navUnits);
+
+        // the move, as the next-turn card words it (owner, 4 Dec); a long one ("Roundabout, 2nd
+        // exit") goes a little smaller, then onto a second line rather than lose its end
+        // before the first turn, where the route goes takes the move's place
+        String move = t != null ? t.action() : rt.destination, road = t != null ? t.place() : "";
+        float moveBottom = NAV_MOVE_Y;
+        if (!move.isEmpty()) {
+            Style.size(navMove, NAV_MOVE);
+            navMove.setColor(Style.FG);
+            float w = navMove.measureText(move), min = NAV_MOVE_MIN * navMove.getTextSize() / NAV_MOVE;
+            if (w > sideW) navMove.setTextSize(Math.max(min, navMove.getTextSize() * sideW / w));
+            String[] lines = twoLines(move, navMove, sideW);
+            float gap = navMove.getTextSize() * 1.15f;     // follows the user's text size
+            c.drawText(lines[0], NAV_TEXT_X, NAV_MOVE_Y, navMove);
+            if (!lines[1].isEmpty()) {
+                moveBottom += gap;
+                c.drawText(lines[1], NAV_TEXT_X, moveBottom, navMove);
+            }
+            moveBottom += navMove.descent();
+        }
+
+        // the road across the card at the body size: centred in the band above the rule, never
+        // above the move's last line
+        if (!road.isEmpty()) {
+            Style.size(navText, 19);
+            navText.setColor(Style.FG);
+            String[] lines = twoLines(road, navText, textW);
+            float gap = navText.getTextSize() * 1.25f;
+            float y = lines[1].isEmpty() ? NAV_ROAD_Y : NAV_ROAD_Y - gap / 2;
+            y = Math.max(y, moveBottom + 8 - navText.ascent());
+            c.drawText(lines[0], cx, y, navText);
+            if (!lines[1].isEmpty()) c.drawText(lines[1], cx, y + gap, navText);
+        }
 
         line.setColor(Style.LINE);
         c.drawRect(X0 + 28, NAV_RULE_Y - 0.75f, X1 - 28, NAV_RULE_Y + 0.75f, line);
