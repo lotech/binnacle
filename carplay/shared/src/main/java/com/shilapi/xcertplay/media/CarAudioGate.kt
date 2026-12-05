@@ -40,7 +40,7 @@ internal object CarAudioGate {
         synchronized(lock) {
             appContext = app
             fileLog = log
-            if (CarLinkVolume.musicGoesToBluetooth(app) || pairedCar() == null) {
+            if (CarLinkVolume.musicGoesToBluetooth(app) || !carPaired()) {
                 release()
                 return
             }
@@ -72,9 +72,7 @@ internal object CarAudioGate {
             val why = when {
                 CarLinkVolume.musicGoesToBluetooth(app) ->
                     "car Bluetooth audio connected after ${(now - heldSince) / 1000} s; music released"
-                // only while Bluetooth is on: with it off (the car asleep, or coming back) the paired
-                // list reads empty, which says nothing about the car
-                bluetoothOn() && pairedCar() == null -> "no longer paired with one car; playing on this unit"
+                !carPaired() -> "no longer paired with one car; playing on this unit"
                 else -> null
             }
             if (why != null) {
@@ -95,6 +93,18 @@ internal object CarAudioGate {
         if (held) CarBluetoothRetry.stop()
         held = false
         lastHolding = false
+    }
+
+    /** Last answer read with Bluetooth on (for this process): the paired list reads empty while it is off. */
+    @Volatile private var carSeen = false
+
+    /**
+     * Paired with one car? With Bluetooth off (the car asleep, or Bluetooth still coming back at a
+     * wake) the paired list reads empty, which says nothing, so the last answer read with it on counts.
+     */
+    private fun carPaired(): Boolean {
+        if (bluetoothOn()) carSeen = pairedCar() != null
+        return carSeen
     }
 
     private fun bluetoothOn(): Boolean =
