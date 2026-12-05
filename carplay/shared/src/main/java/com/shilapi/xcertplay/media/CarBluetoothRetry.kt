@@ -2,7 +2,6 @@ package com.shilapi.xcertplay.media
 
 import android.bluetooth.BluetoothA2dp
 import android.bluetooth.BluetoothAdapter
-import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothHeadset
 import android.bluetooth.BluetoothProfile
@@ -16,7 +15,8 @@ import android.os.Looper
  * Android tries the car once and, if neither phone audio nor music connects, never again
  * (5 Dec: music went silently to the dash until the owner switched the car's input).
  *
- * So while music is held, every [TRY_EVERY_MS] for at most [TRIES] tries, it asks for the phone
+ * So while music is held, every [TRY_EVERY_MS] for at most [TRIES] tries (about 2 min; it stops
+ * early once music goes to Bluetooth, music stops or the session ends), it asks for the phone
  * audio (HFP) and music (A2DP) links to the one paired car audio device: the same connect Android
  * itself makes at each wake. Nothing else: no pairing, priority change, or Bluetooth restart, and
  * nothing reaches the car beyond the ordinary Bluetooth connect request (owner OK 5 Dec).
@@ -59,11 +59,11 @@ internal object CarBluetoothRetry {
         override fun run() {
             if (!running) return
             val app = appContext ?: return finish(null)
-            if (CarLinkVolume.musicGoesToBluetooth(app)) return finish("car Bluetooth audio connected")
+            if (CarLinkVolume.musicGoesToBluetooth(app)) return finish(null)   // CarAudioGate logs the release
+            tries++                                   // counted with Bluetooth off too, so it always ends
             val adapter = BluetoothAdapter.getDefaultAdapter()
-            if (adapter != null && adapter.isEnabled) {
-                val car = pairedCar(adapter) ?: return finish("no single paired car; not asking")
-                tries++
+            if (adapter != null && adapter.state == BluetoothAdapter.STATE_ON) {
+                val car = CarAudioGate.pairedCar() ?: return finish("no single paired car; not asking")
                 log("asking Bluetooth to connect to the car (try $tries of $TRIES)")
                 connect(headset, car)
                 connect(a2dp, car)
@@ -109,13 +109,6 @@ internal object CarBluetoothRetry {
             adapter.getProfileProxy(app, listener, BluetoothProfile.A2DP)
         }
     }
-
-    @Suppress("MissingPermission")
-    private fun pairedCar(adapter: BluetoothAdapter): BluetoothDevice? = runCatching {
-        adapter.bondedDevices.orEmpty()
-            .filter { it.bluetoothClass?.majorDeviceClass == BluetoothClass.Device.Major.AUDIO_VIDEO }
-            .singleOrNull()
-    }.getOrNull()
 
     @Suppress("MissingPermission")
     private fun connect(proxy: BluetoothProfile?, car: BluetoothDevice) {

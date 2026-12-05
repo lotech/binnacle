@@ -144,7 +144,8 @@ EXPECT='"CarPlay call"|"PHONE_CALL_OFF"|"PHONE_CALL_ON"|"appStateID"|"appStates"
 grep -nE 'bindService|startService|startForegroundService|ContentResolver|contentResolver|IBinder|transact\(' "$CALL" && bad "HeadUnitCallState may only send its broadcast (above)"
 
 # 5. Reflection only in the files that use it today (Wi-Fi hotspot getters, Bluetooth isConnected,
-#    the Android Automotive read-only backend, the automotive check). A new file needs review.
+#    the Android Automotive read-only backend, the automotive check, the car Bluetooth reconnect).
+#    A new file needs review.
 REFLECT='java\.lang\.reflect|forName\(|getMethods?\(|getDeclared(Method|Field|Constructor)|getConstructors?\(|getFields?\(|declared(Methods|Fields|Constructors|Functions|MemberFunctions|MemberProperties)|memberFunctions|MethodHandles|MethodType|kotlin\.reflect\.full|::class\.(constructors|members|functions)|[^A-Za-z]Class<[^>]*>\.newInstance|\.javaClass\.newInstance'
 ALLOWED_REFLECT=" common/src/main/java/com/shilapi/xcertplay/CarPlayHostActivity.kt shared/src/main/java/com/shilapi/xcertplay/orchestration/CarPlayController.kt shared/src/main/java/com/shilapi/xcertplay/network/LocalOnlyHotspotManager.kt shared/src/main/java/com/shilapi/xcertplay/network/ManualHotspotManager.kt shared/src/main/java/com/shilapi/xcertplay/vehicle/AndroidCarPropertyBackend.kt shared/src/main/java/com/shilapi/xcertplay/media/CarBluetoothRetry.kt "
 for f in $(grep -rlE --include='*.kt' --include='*.java' "$REFLECT" $SRC); do

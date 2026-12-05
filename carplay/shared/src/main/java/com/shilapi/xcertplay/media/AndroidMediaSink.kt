@@ -213,6 +213,7 @@ class AndroidMediaSink(
         videoConfigs.clear()
         audioRenderers.values.forEach(AudioRenderer::close)
         audioRenderers.clear()
+        CarAudioGate.reset()                  // no music now: stop holding and stop asking for the car
         microphoneUplinks.values.forEach(MicrophoneUplink::close)
         microphoneUplinks.clear()
         audioFocus?.release(this)
