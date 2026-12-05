@@ -89,6 +89,9 @@
 >   says why, and the control connection's closing line names that cause instead of "Socket closed"
 > - A session whose iPhone has gone quiet for 20 s (its Wi-Fi off, out of range) is closed and
 >   reconnects, instead of staying "connected" with nothing coming in
+> - Music that starts before the car's Bluetooth audio has connected is held for as long as the
+>   dash stays paired with a car (it used to play on the dash's own speaker after 20 s, which can't
+>   be heard in the car), and released the moment the car link is back
 > - The saved session log says why the event connection closed (the iPhone closed it, or a read
 >   failed), and marks a jump of the dash's clock, so a clock change can't fake or hide a gap
 > - With Debug logs off, the saved session log keeps no personal data: iAP2 messages keep only

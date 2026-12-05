@@ -13,14 +13,19 @@ import android.os.SystemClock
  *
  * So when music starts while it doesn't go to Bluetooth, and the dash is paired with a car audio
  * device (Bluetooth class audio/video, as the Tesla is), music is dropped until the car link is
- * there, for at most [HOLD_MAX_MS]. A dash that isn't paired with a car never holds; calls and
- * Siri are never held.
+ * there. It used to give up after 20 s and play on the dash, but in a car the dash speaker can't be
+ * heard: on 5 Dec the car's link didn't come back after a sleep and the music went silently to the
+ * dash. Now it holds for as long as the dash stays paired with a car (the dash retries the link,
+ * CarBluetoothRetry in Binnacle), with a reminder in the log every [REMIND_MS]. A dash that isn't
+ * paired with a car never holds; calls and Siri are never held.
  */
 internal object CarAudioGate {
-    private const val HOLD_MAX_MS = 20_000L
+    private const val REMIND_MS = 60_000L
     private const val CHECK_EVERY_MS = 250L
 
-    @Volatile private var holdUntil = 0L
+    @Volatile private var held = false
+    @Volatile private var heldSince = 0L
+    @Volatile private var reminded = 0L
     @Volatile private var lastCheck = 0L
     @Volatile private var lastHolding = false
     private var appContext: Context? = null
@@ -30,31 +35,39 @@ internal object CarAudioGate {
         val app = context.applicationContext
         appContext = app
         if (CarLinkVolume.musicGoesToBluetooth(app) || !pairedWithCarAudio()) {
-            holdUntil = 0L
+            held = false
             return
         }
-        holdUntil = SystemClock.elapsedRealtime() + HOLD_MAX_MS
+        heldSince = SystemClock.elapsedRealtime()
+        reminded = heldSince
         lastCheck = 0L
-        log("music held until the car's Bluetooth audio connects (at most ${HOLD_MAX_MS / 1000} s)")
+        lastHolding = true
+        held = true
+        log("music held until the car's Bluetooth audio connects")
     }
 
     /** True while music should be dropped. Cheap enough for every audio buffer. */
     fun holding(log: (String) -> Unit): Boolean {
-        val until = holdUntil
-        if (until == 0L) return false
+        if (!held) return false
         val now = SystemClock.elapsedRealtime()
-        if (now >= until) {
-            holdUntil = 0L
-            log("car Bluetooth audio not connected after ${HOLD_MAX_MS / 1000} s; playing on this unit")
-            return false
-        }
         if (now - lastCheck < CHECK_EVERY_MS) return lastHolding
         lastCheck = now
         val app = appContext ?: return false
-        val holding = !CarLinkVolume.musicGoesToBluetooth(app)
-        if (!holding) {
-            holdUntil = 0L
-            log("car Bluetooth audio connected; music released")
+        val holding = when {
+            CarLinkVolume.musicGoesToBluetooth(app) -> {
+                log("car Bluetooth audio connected after ${(now - heldSince) / 1000} s; music released")
+                false
+            }
+            !pairedWithCarAudio() -> {
+                log("no longer paired with a car; playing on this unit")
+                false
+            }
+            else -> true
+        }
+        if (!holding) held = false
+        else if (now - reminded >= REMIND_MS) {
+            reminded = now
+            log("music still held: car Bluetooth audio not connected for ${(now - heldSince) / 1000} s")
         }
         lastHolding = holding
         return holding
