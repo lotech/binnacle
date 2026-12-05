@@ -62,8 +62,13 @@ final class LocalShell {
          */
         SCREENSHOT("mkdir -p /sdcard/Binnacle/screenshots && screencap -p /sdcard/Binnacle/screenshots/$(date +%Y%m%d-%H%M%S).png && echo BINNACLE_OK"),
         XCERTPLAY_LOCATION("appops set --uid com.shilapi.xcertplay COARSE_LOCATION allow && echo BINNACLE_OK"),
-        /** The Wi-Fi icon only: scanning on and Wi-Fi itself on, so the saved home network is joined. */
-        WIFI_REJOIN("service call wifi 58 i32 1 && svc wifi enable && echo BINNACLE_OK"),
+        /**
+         * The Wi-Fi icon only: scanning on, Wi-Fi itself on, then one scan (IWifiManager
+         * startScan(String), transaction 20 on Android 10; owner OK 5 Dec), so the saved home
+         * network is found and joined alongside CarPlay instead of waiting minutes for Android's
+         * own next scan ("not in range" at home, 5 Dec).
+         */
+        WIFI_REJOIN("service call wifi 58 i32 1 && svc wifi enable && service call wifi 20 s16 com.android.shell && echo BINNACLE_OK"),
         /**
          * Unit setup (owner OK 8 Nov: a new user should get the owner's setup without adb, root
          * allowed). The only root (su 0) commands the dash has; each is opt-in in setup or
