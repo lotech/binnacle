@@ -681,7 +681,7 @@ final class SwipeCard {
     // body size, then a rule, the arrival time and what is left of the route
     private static final float NAV_ARROW_X = X0 + 52, NAV_ARROW_Y = CARD_TOP + 70, NAV_ARROW_SCALE = 1.2f,
             NAV_TEXT_X = X0 + 104, NAV_DIST_Y = CARD_TOP + 72, NAV_MOVE_Y = CARD_TOP + 110,
-            NAV_MOVE_GAP = 26, NAV_ROAD_Y = CARD_TOP + 168, NAV_ROAD_GAP = 24, NAV_RULE_Y = CARD_TOP + 216,
+            NAV_ROAD_Y = CARD_TOP + 168, NAV_RULE_Y = CARD_TOP + 216,
             NAV_ARRIVE_Y = CARD_TOP + 254, NAV_LEFT_Y = CARD_TOP + 284;
     private static final float NAV_DIST = 58, NAV_UNITS = 26, NAV_MOVE = 26, NAV_MOVE_MIN = 21;
     private final Paint navArrow = Style.stroke(Style.ACCENT, 8);
@@ -711,13 +711,14 @@ final class SwipeCard {
         c.translate(NAV_ARROW_X, NAV_ARROW_Y);
         c.scale(NAV_ARROW_SCALE, NAV_ARROW_SCALE);
         navArrow.setColor(Style.ACCENT);
+        navArrow.setStrokeWidth(8 / NAV_ARROW_SCALE);   // a bigger arrow, the usual stroke
         Icons.turnArrow(c, t != null ? t.arrow() : Route.ARROW_ARRIVE, path, navArrow);
         c.restore();
 
         // beside the arrow: the distance (digits large, units smaller), then the move
         String num, units;
         if (t != null) {
-            num = t.distance.isEmpty() ? t.distanceLine() : t.distance;
+            num = t.distance;                   // never a bare unit when the iPhone sent no number
             units = t.distance.isEmpty() ? "" : t.units;
         } else {
             num = Route.distanceText(Units.distance(app, rt.distanceM / 1000.0));
@@ -728,31 +729,42 @@ final class SwipeCard {
         float unitsW = units.isEmpty() ? 0 : navUnits.measureText(units) + 6;
         Style.size(navDist, NAV_DIST);
         navDist.setColor(Style.FG);
-        Style.fit(navDist, num, sideW - unitsW);
+        // clear of the pin in the corner while this page is kept
+        Style.fit(navDist, num, sideW - unitsW - (pinned() >= 0 ? 22 : 0));
         c.drawText(num, NAV_TEXT_X, NAV_DIST_Y, navDist);
         if (!units.isEmpty()) c.drawText(units, NAV_TEXT_X + navDist.measureText(num) + 6, NAV_DIST_Y, navUnits);
 
         // the move, as the next-turn card words it (owner, 4 Dec); a long one ("Roundabout, 2nd
         // exit") goes a little smaller, then onto a second line rather than lose its end
-        String move = t != null ? t.action() : "", road = t != null ? t.place() : rt.destination;
+        // before the first turn, where the route goes takes the move's place
+        String move = t != null ? t.action() : rt.destination, road = t != null ? t.place() : "";
+        float moveBottom = NAV_MOVE_Y;
         if (!move.isEmpty()) {
             Style.size(navMove, NAV_MOVE);
             navMove.setColor(Style.FG);
             float w = navMove.measureText(move), min = NAV_MOVE_MIN * navMove.getTextSize() / NAV_MOVE;
             if (w > sideW) navMove.setTextSize(Math.max(min, navMove.getTextSize() * sideW / w));
             String[] lines = twoLines(move, navMove, sideW);
+            float gap = navMove.getTextSize() * 1.15f;     // follows the user's text size
             c.drawText(lines[0], NAV_TEXT_X, NAV_MOVE_Y, navMove);
-            if (!lines[1].isEmpty()) c.drawText(lines[1], NAV_TEXT_X, NAV_MOVE_Y + NAV_MOVE_GAP, navMove);
+            if (!lines[1].isEmpty()) {
+                moveBottom += gap;
+                c.drawText(lines[1], NAV_TEXT_X, moveBottom, navMove);
+            }
+            moveBottom += navMove.descent();
         }
 
-        // the road (or, before the first turn, where the route goes) across the card, as before
+        // the road across the card at the body size: centred in the band above the rule, never
+        // above the move's last line
         if (!road.isEmpty()) {
             Style.size(navText, 19);
             navText.setColor(Style.FG);
             String[] lines = twoLines(road, navText, textW);
-            float y = lines[1].isEmpty() ? NAV_ROAD_Y : NAV_ROAD_Y - NAV_ROAD_GAP / 2;
+            float gap = navText.getTextSize() * 1.25f;
+            float y = lines[1].isEmpty() ? NAV_ROAD_Y : NAV_ROAD_Y - gap / 2;
+            y = Math.max(y, moveBottom + 8 - navText.ascent());
             c.drawText(lines[0], cx, y, navText);
-            if (!lines[1].isEmpty()) c.drawText(lines[1], cx, y + NAV_ROAD_GAP, navText);
+            if (!lines[1].isEmpty()) c.drawText(lines[1], cx, y + gap, navText);
         }
 
         line.setColor(Style.LINE);
