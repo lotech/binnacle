@@ -186,7 +186,10 @@ class AndroidMediaSink(
     }
 
     override fun onAudioStopped(id: AudioStreamId) {
-        audioRenderers.remove(id)?.close()
+        val renderer = audioRenderers.remove(id)
+        renderer?.close()
+        // the music stream ended: stop holding and stop asking Bluetooth for the car
+        if (renderer != null && renderer.format.audioType.equals("media", ignoreCase = true)) CarAudioGate.reset()
         mediaTap?.onAudioStopped(id.type)
     }
 
