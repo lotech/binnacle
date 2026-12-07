@@ -248,8 +248,12 @@ final class UnitSetup {
         return s;
     }
 
-    /** Turns one change on or off (its undo). Throws with the shell's reply if it didn't work. */
-    static void set(Change ch, boolean wantOn) throws Exception {
+    /**
+     * Turns one change on or off (its undo). Throws with the shell's reply if it didn't work.
+     * One at a time (Codex): the two background-start changes edit the same file through the same
+     * temporary copy, so two switches tapped together must not run their edits at once.
+     */
+    static synchronized void set(Change ch, boolean wantOn) throws Exception {
         if (ch == Change.BT_NAME) { BluetoothName.set(wantOn); return; }
         // Android Bluetooth going off: put its factory name back first, while it can still be
         // changed (with the radio off the Bluetooth name row isn't shown, so it couldn't be undone)
