@@ -181,8 +181,9 @@ grep -nwE 'ProcessBuilder|getRuntime|exec' src/app/binnacle/LocalShell.java && b
 # every line of the Command list is one constant with one plain string: no concatenation, no
 # constant split over lines (comments and blank lines aside)
 awk '/enum Command \{/ { on = 1; next } /final String shell;/ { on = 0 } on' src/app/binnacle/LocalShell.java \
-    | grep -vE '^ *(/\*\*|\*|\*/|//)|^ *$' | grep -vxE ' *[A-Z_]+\("[^"\\]*"\)[,;]' && bad "LocalShell commands must each be one plain string on one line (above)"
-cmds=$(grep -oE '^ *[A-Z_]+\("[^"]*"\)' src/app/binnacle/LocalShell.java | sed -E 's/^ *//')
+    | grep -vE '^ *(/\*\*|\*|\*/|//)|^ *$' | grep -vxE ' *[A-Z_]+\("([^"\\]|\\["\\])*"\)[,;]' && bad "LocalShell commands must each be one plain string on one line (above)"
+# one string literal each: its only escapes are \" and \\ (the background-start lines quote XML)
+cmds=$(grep -oE '^ *[A-Z_]+\("([^"\\]|\\["\\])*"\)' src/app/binnacle/LocalShell.java | sed -E 's/^ *//')
 expected=$(cat <<'EOF'
 END_CARPLAY("svc wifi disable && sleep 2 && svc wifi enable && echo BINNACLE_OK")
 BT_AUTOCONNECT_GET("settings get system xbs_isautoconnect && echo BINNACLE_OK")
@@ -213,6 +214,11 @@ BT_VOLUME_FIX_ON("su 0 setprop persist.bluetooth.disableabsvol true && echo BINN
 BT_VOLUME_FIX_OFF("su 0 setprop persist.bluetooth.disableabsvol '' && echo BINNACLE_OK")
 CARPLAY_CALLS_ON("pm grant com.shilapi.xcertplay android.permission.CALL_PHONE && telecom set-phone-account-enabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && telecom set-user-selected-outgoing-phone-account com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && su 0 pm disable com.android.dialer/com.android.incallui.InCallServiceImpl && echo BINNACLE_OK")
 CARPLAY_CALLS_OFF("su 0 pm enable com.android.dialer/com.android.incallui.InCallServiceImpl && telecom set-phone-account-disabled com.shilapi.xcertplay/com.shilapi.xcertplay.telecom.CarPlayConnectionService carplay 0 && pm revoke com.shilapi.xcertplay android.permission.CALL_PHONE && echo BINNACLE_OK")
+POWER_STATUS("su 0 grep -o -e name=.app.binnacle.logger. -e name=.com.shilapi.xcertplay. /data/system/appPowerSaveConfig.xml; echo BINNACLE_OK")
+LOGGER_BACKGROUND_ON("su 0 sh -c 'F=/data/system/appPowerSaveConfig.xml; T=$F.binnacle; grep -q name=.app.binnacle.logger. $F && exit 0; tail -n 1 $F | grep -qx \"</app_powersave_config>\" || exit 1; [ -f $F.binnacle-bak ] || cp -p $F $F.binnacle-bak || exit 1; grep -vx \"</app_powersave_config>\" $F > $T && echo \"<package name=\\\"app.binnacle.logger\\\" optimize=\\\"1\\\" alarm=\\\"0\\\" wakelock=\\\"0\\\" network=\\\"0\\\" autolaunch=\\\"2\\\" secondarylaunch=\\\"2\\\" lockscreencleanup=\\\"2\\\" consumertype=\\\"4\\\" exemptsource=\\\"0\\\" />\" >> $T && echo \"</app_powersave_config>\" >> $T && [ $(grep -c ^ $T) = $(( $(grep -c ^ $F) + 1 )) ] && cat $T > $F; R=$?; rm -f $T; exit $R' && echo BINNACLE_OK")
+LOGGER_BACKGROUND_OFF("su 0 sh -c 'F=/data/system/appPowerSaveConfig.xml; T=$F.binnacle; grep -q name=.app.binnacle.logger. $F || exit 0; grep -v name=.app.binnacle.logger. $F > $T && [ $(grep -c ^ $T) = $(( $(grep -c ^ $F) - 1 )) ] && cat $T > $F; R=$?; rm -f $T; exit $R' && echo BINNACLE_OK")
+CARPLAY_BACKGROUND_ON("su 0 sh -c 'F=/data/system/appPowerSaveConfig.xml; T=$F.binnacle; grep -q name=.com.shilapi.xcertplay. $F && exit 0; tail -n 1 $F | grep -qx \"</app_powersave_config>\" || exit 1; [ -f $F.binnacle-bak ] || cp -p $F $F.binnacle-bak || exit 1; grep -vx \"</app_powersave_config>\" $F > $T && echo \"<package name=\\\"com.shilapi.xcertplay\\\" optimize=\\\"1\\\" alarm=\\\"0\\\" wakelock=\\\"0\\\" network=\\\"0\\\" autolaunch=\\\"2\\\" secondarylaunch=\\\"2\\\" lockscreencleanup=\\\"2\\\" consumertype=\\\"4\\\" exemptsource=\\\"0\\\" />\" >> $T && echo \"</app_powersave_config>\" >> $T && [ $(grep -c ^ $T) = $(( $(grep -c ^ $F) + 1 )) ] && cat $T > $F; R=$?; rm -f $T; exit $R' && echo BINNACLE_OK")
+CARPLAY_BACKGROUND_OFF("su 0 sh -c 'F=/data/system/appPowerSaveConfig.xml; T=$F.binnacle; grep -q name=.com.shilapi.xcertplay. $F || exit 0; grep -v name=.com.shilapi.xcertplay. $F > $T && [ $(grep -c ^ $T) = $(( $(grep -c ^ $F) - 1 )) ] && cat $T > $F; R=$?; rm -f $T; exit $R' && echo BINNACLE_OK")
 EOF
 )
 [ "$cmds" = "$expected" ] || bad "LocalShell command list changed: review it, then update this guard"

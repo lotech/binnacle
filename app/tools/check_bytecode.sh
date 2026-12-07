@@ -362,6 +362,16 @@ String:WIFI_REJOIN
 String:WIFI_SCANS_OFF
 String:WIFI_SCANS_ON
 String:XCERTPLAY_LOCATION
+String:POWER_STATUS
+String:LOGGER_BACKGROUND_ON
+String:LOGGER_BACKGROUND_OFF
+String:CARPLAY_BACKGROUND_ON
+String:CARPLAY_BACKGROUND_OFF
+String:su 0 grep -o -e name=.app.binnacle.logger. -e name=.com.shilapi.xcertplay. /data/system/appPowerSaveConfig.xml; echo BINNACLE_OK
+String:su 0 sh -c \'F=/data/system/appPowerSaveConfig.xml; T=$F.binnacle; grep -q name=.app.binnacle.logger. $F && exit 0; tail -n 1 $F | grep -qx \"</app_powersave_config>\" || exit 1; [ -f $F.binnacle-bak ] || cp -p $F $F.binnacle-bak || exit 1; grep -vx \"</app_powersave_config>\" $F > $T && echo \"<package name=\\\"app.binnacle.logger\\\" optimize=\\\"1\\\" alarm=\\\"0\\\" wakelock=\\\"0\\\" network=\\\"0\\\" autolaunch=\\\"2\\\" secondarylaunch=\\\"2\\\" lockscreencleanup=\\\"2\\\" consumertype=\\\"4\\\" exemptsource=\\\"0\\\" />\" >> $T && echo \"</app_powersave_config>\" >> $T && [ $(grep -c ^ $T) = $(( $(grep -c ^ $F) + 1 )) ] && cat $T > $F; R=$?; rm -f $T; exit $R\' && echo BINNACLE_OK
+String:su 0 sh -c \'F=/data/system/appPowerSaveConfig.xml; T=$F.binnacle; grep -q name=.app.binnacle.logger. $F || exit 0; grep -v name=.app.binnacle.logger. $F > $T && [ $(grep -c ^ $T) = $(( $(grep -c ^ $F) - 1 )) ] && cat $T > $F; R=$?; rm -f $T; exit $R\' && echo BINNACLE_OK
+String:su 0 sh -c \'F=/data/system/appPowerSaveConfig.xml; T=$F.binnacle; grep -q name=.com.shilapi.xcertplay. $F && exit 0; tail -n 1 $F | grep -qx \"</app_powersave_config>\" || exit 1; [ -f $F.binnacle-bak ] || cp -p $F $F.binnacle-bak || exit 1; grep -vx \"</app_powersave_config>\" $F > $T && echo \"<package name=\\\"com.shilapi.xcertplay\\\" optimize=\\\"1\\\" alarm=\\\"0\\\" wakelock=\\\"0\\\" network=\\\"0\\\" autolaunch=\\\"2\\\" secondarylaunch=\\\"2\\\" lockscreencleanup=\\\"2\\\" consumertype=\\\"4\\\" exemptsource=\\\"0\\\" />\" >> $T && echo \"</app_powersave_config>\" >> $T && [ $(grep -c ^ $T) = $(( $(grep -c ^ $F) + 1 )) ] && cat $T > $F; R=$?; rm -f $T; exit $R\' && echo BINNACLE_OK
+String:su 0 sh -c \'F=/data/system/appPowerSaveConfig.xml; T=$F.binnacle; grep -q name=.com.shilapi.xcertplay. $F || exit 0; grep -v name=.com.shilapi.xcertplay. $F > $T && [ $(grep -c ^ $T) = $(( $(grep -c ^ $F) - 1 )) ] && cat $T > $F; R=$?; rm -f $T; exit $R\' && echo BINNACLE_OK
 String:\u0000
 String:appops set --uid com.shilapi.xcertplay COARSE_LOCATION allow && echo BINNACLE_OK
 String:appops set com.xbs.launcher1 TOAST_WINDOW allow && echo BINNACLE_OK
@@ -412,7 +422,7 @@ if [ -n "$SHELL_CLASSES" ]; then
     elif command -v shasum >/dev/null 2>&1; then hash_cmd='shasum -a 256'
     else bad "no sha256sum or shasum found: cannot check LocalShell's code"; hash_cmd='false'; fi
     sum=$(printf '%s\n' "$shell_code" | $hash_cmd | cut -c1-64)
-    [ "$sum" = '3c6cd103a4dd35f3beac18d33642c6977f9c2c5170365064145df736b3d993cf' ] || { printf '%s\n' "$shell_code" >&2; bad "LocalShell's code changed (hash $sum): review the listing above, then update this guard"; }
+    [ "$sum" = '0a4edfca61f4283870d579923077cf626b9c0788d75cccc9473d0ad4ba4de494' ] || { printf '%s\n' "$shell_code" >&2; bad "LocalShell's code changed (hash $sum): review the listing above, then update this guard"; }
     # and, readably: send() only from run(), four times (connect, open the one shell stream, ack, close)
     [ "$(refs '^app/binnacle/LocalShell\.send$' | awk -F'\t' '$1 == "app/binnacle/LocalShell" && $2 == "run"' | wc -l | tr -d ' ')" = 4 ] \
         && [ "$(refs '^app/binnacle/LocalShell\.send$' | wc -l | tr -d ' ')" = 4 ] || bad "LocalShell.run must send exactly its four ADB messages"
