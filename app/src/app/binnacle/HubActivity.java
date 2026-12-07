@@ -689,7 +689,7 @@ public class HubActivity extends Activity {
         }
         if (installed(LOGGER_PKG)) {
             box.add(switchCard("Drive Logger app autostart",
-                    "If installed, records car data, never location, to its own private storage; kept 7 days", "logger_autostart", false));
+                    "If installed, records car data, never location, to its own private storage; kept 7 days", UnitSetup.LOGGER_AUTOSTART_KEY, false));
             box.add(uninstallCard("Remove drive logger", "Uninstalling also deletes all its logs", LOGGER_PKG));
         } else {
             box.add(infoCard("Drive logger (optional)", "A developer tool that records car data, never location. "
@@ -821,6 +821,9 @@ public class HubActivity extends Activity {
                                         try { if (camera) UnitSetup.set(UnitSetup.Change.STOCK_CAMERA, false); } catch (Exception e) { failed = true; }
                                         try { UnitSetup.set(UnitSetup.Change.STOCK_TOASTS, false); } catch (Exception ignored) { }
                                         try { UnitSetup.set(UnitSetup.Change.BT_NAME, false); } catch (Exception ignored) { }
+                                        // nothing without Binnacle starts them in the background (no-op if not listed or no root)
+                                        try { UnitSetup.set(UnitSetup.Change.LOGGER_BACKGROUND, false); } catch (Exception ignored) { }
+                                        try { UnitSetup.set(UnitSetup.Change.CARPLAY_BACKGROUND, false); } catch (Exception ignored) { }
                                         // the stock Bluetooth back for ZLink (after the next restart)
                                         try { UnitSetup.restoreStockBt(); } catch (Exception e) { btOff = true; }
                                         // without Binnacle nothing keeps ADB off the Wi-Fi: lock it at the next restart (audit #1).
@@ -947,10 +950,41 @@ public class HubActivity extends Activity {
                 // stock camera is chosen (Codex) or the dash stops showing the camera (audit #2)
                 boolean cameraGone = now ? "auto_camera".equals(key) : "dash_camera".equals(key);
                 if (cameraGone && stockCameraDisabled()) restoreStockCamera();
+                if (UnitSetup.LOGGER_AUTOSTART_KEY.equals(key)) followLoggerAutostart(now);
             }
         });
         card.addView(b, new LinearLayout.LayoutParams(dp(150), dp(BUTTON_DP)));
         return card;
+    }
+
+    /**
+     * The logger can only start by itself once the unit's power manager allows it (owner, 7 Dec):
+     * the switch sets that too, then asks for the restart it needs.
+     */
+    private void followLoggerAutostart(final boolean on) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                String err = null;
+                boolean changed = false;
+                try {
+                    changed = UnitSetup.followLoggerAutostart(HubActivity.this);
+                } catch (Exception e) {
+                    err = e.getMessage();
+                }
+                final String problem = err;
+                final boolean restart = changed;
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (isFinishing() || isDestroyed()) return;   // the Hub was closed meanwhile
+                        if (problem != null) {
+                            if (on) Toast.makeText(HubActivity.this, "It may not start by itself: " + problem, Toast.LENGTH_LONG).show();
+                        } else if (restart) {
+                            confirmRestart();
+                        }
+                    }
+                });
+            }
+        }, "logger-background").start();
     }
 
     private void restoreStockCamera() {
