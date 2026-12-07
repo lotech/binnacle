@@ -397,6 +397,8 @@ private class VideoDecoder(
     private val unseenHold = UnseenHold(decodeUnseen).also { if (surface != null) it.screenAttached() }
     /** No screen has come yet and the held picture timed out: the decoder runs offscreen (worker thread only). */
     private val unseen: Boolean get() = unseenHold.decoding
+    /** The colour renderer holds a picture decoded while no screen had come yet. */
+    private var unseenPictureKept = false
     private var lastConfig: VideoJob.Config? = null
     private val drainInfo = MediaCodec.BufferInfo()
     private var renderedFrameLogged = false
@@ -609,6 +611,7 @@ private class VideoDecoder(
         codecOnColour = target !== surface && target !== offscreenReader?.surface
         // Started with no screen: run as a decoder parked offscreen, which a screen takes over.
         if (outputSurface == null) parked = true
+        unseenPictureKept = false
         syncGate = VideoSyncGate(codec)
         pump = VideoDecodePump(object : VideoDecodePump.Port {
             override fun drain() = drainOutput(next)
@@ -688,7 +691,7 @@ private class VideoDecoder(
 
     private fun changeSurface(surface: Surface?) {
         if (outputSurface === surface) return
-        val wasUnseen = unseen
+        val wasUnseen = unseen && unseenPictureKept
         if (surface != null) unseenHold.screenAttached()
         val wasParked = parked
         outputSurface = surface
@@ -697,7 +700,7 @@ private class VideoDecoder(
         if (decoder != null && codecOnColour && renderer != null) {
             // The codec keeps rendering into the renderer; only where it draws changes. Without a
             // screen it consumes and drops pictures, like the offscreen park below.
-            // Decoding while no screen had come yet keeps the renderer's picture current: show it.
+            // A picture kept while no screen had come yet is current: show it.
             if (renderer.setOutput(surface, redrawLast = !wasParked || wasUnseen)) {
                 if (surface == null) {
                     parked = true
@@ -841,12 +844,16 @@ private class VideoDecoder(
                 index == MediaCodec.INFO_TRY_AGAIN_LATER -> return
                 index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> logOutputFormat(codec.outputFormat)
                 index >= 0 -> {
-                    val render = outputSurface != null &&
-                        info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0
+                    val picture = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0
+                    val render = outputSurface != null && picture
+                    // Decoding before the first screen: still hand pictures to the colour renderer,
+                    // which keeps the latest one to show the moment the screen comes.
+                    val keep = !render && picture && unseen && codecOnColour
                     outputCount++
                     if (inFlight > 0) inFlight--
                     maxOutputAgeUs = maxOf(maxOutputAgeUs, System.nanoTime() / 1000 - info.presentationTimeUs)
-                    codec.releaseOutputBuffer(index, render)
+                    codec.releaseOutputBuffer(index, render || keep)
+                    if (keep) unseenPictureKept = true
                     if (render) {
                         // feed() assigns the System.nanoTime-based arrival as input PTS. This
                         // measurement assumes MediaCodec preserves that PTS in BufferInfo.
