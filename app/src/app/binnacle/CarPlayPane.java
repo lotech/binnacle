@@ -150,7 +150,7 @@ final class CarPlayPane extends FrameLayout implements SurfaceHolder.Callback {
             requestLayout();
         }
         // xcertplay has switched the view area: the iPhone now redraws at the new size
-        if (cover.getVisibility() == VISIBLE) {
+        if (cover.getVisibility() == VISIBLE && !waitsForPicture()) {
             removeCallbacks(uncover);
             postDelayed(uncover, REDRAW_MS);
         }
@@ -193,21 +193,32 @@ final class CarPlayPane extends FrameLayout implements SurfaceHolder.Callback {
      * Shown again while CarPlay runs (a hidden auto-connect, or back from the dash): the new
      * surface is empty, so it showed black for about half a second until the hand-over settled
      * and the picture came (car, 9 Dec). The cover, without a spinner, stays until xcertplay
-     * says the picture is drawn (or AFTER_ATTACH_MS after the hand-over, for one that never says).
+     * says the picture is drawn on this surface, at most COVER_MAX_MS. An xcertplay that never
+     * says (before API 6) gets the old AFTER_ATTACH_MS after the hand-over instead.
      */
     private boolean coverUntilPicture;
+    /** The current surface has been handed over, so a picture report can be for it. */
+    private boolean pictureArmed;
 
     private void coverForShow() {
-        if (status.getVisibility() == VISIBLE || cover.getVisibility() == VISIBLE || !link.reportsPicture()) return;
-        raiseCover(false);
+        pictureArmed = false;
+        if (status.getVisibility() == VISIBLE) return;    // the status line covers it already
+        // while the link is still coming up the API isn't known yet: cover, and the hand-over decides
+        if (link.connected() && !link.reportsPicture()) return;
+        raiseCover(false);                               // also stops a fade that was under way
         coverUntilPicture = true;
         removeCallbacks(uncover);
-        postDelayed(uncover, COVER_MAX_MS);              // in case no hand-over comes
+        postDelayed(uncover, COVER_MAX_MS);              // in case no hand-over or report comes
+    }
+
+    private boolean waitsForPicture() {
+        return coverUntilPicture && link.reportsPicture();
     }
 
     /** xcertplay drew the picture on the surface handed over last. */
     void pictureShown() {
-        if (!coverUntilPicture) return;
+        // a report still queued for a surface that has gone is not for this one
+        if (!coverUntilPicture || !pictureArmed) return;
         coverUntilPicture = false;
         if (cover.getVisibility() == VISIBLE) uncover.run();
     }
@@ -418,8 +429,10 @@ final class CarPlayPane extends FrameLayout implements SurfaceHolder.Callback {
         // the size is this view's (the area CarPlay lays out for), not the video view's, which can be larger
         if (holder == null || surfaceW <= 0 || surfaceH <= 0 || getWidth() <= 0 || getHeight() <= 0 || !link.connected()) return;
         link.attach(holder.getSurface(), getWidth(), getHeight());
+        pictureArmed = true;
         // the view area switches now; the iPhone takes about this long to blur and redraw
-        if (cover.getVisibility() == VISIBLE) {
+        // (a show-cover waits for xcertplay's picture report instead)
+        if (cover.getVisibility() == VISIBLE && !waitsForPicture()) {
             removeCallbacks(uncover);
             postDelayed(uncover, AFTER_ATTACH_MS);
         }
