@@ -166,6 +166,7 @@ final class CarPlayPane extends FrameLayout implements SurfaceHolder.Callback {
     private final Runnable uncover = new Runnable() {
         @Override public void run() {
             removeCallbacks(this);
+            coverUntilPicture = false;
             cover.animate().alpha(0f).setDuration(FADE_MS).withEndAction(new Runnable() {
                 @Override public void run() { cover.setVisibility(GONE); }
             }).start();
@@ -174,12 +175,41 @@ final class CarPlayPane extends FrameLayout implements SurfaceHolder.Callback {
 
     void coverForResize() {
         if (status.getVisibility() == VISIBLE) return;   // no picture yet: nothing to hide
-        cover.animate().cancel();
-        tintCover();                                     // the theme can change while CarPlay runs
-        cover.setAlpha(1f);
-        cover.setVisibility(VISIBLE);
+        raiseCover(true);
+        coverUntilPicture = false;                       // the old picture comes first; wait for the redraw
         removeCallbacks(uncover);
         postDelayed(uncover, COVER_MAX_MS);              // in case no confirmation comes
+    }
+
+    private void raiseCover(boolean spin) {
+        cover.animate().cancel();
+        tintCover();                                     // the theme can change while CarPlay runs
+        spinner.setVisibility(spin ? VISIBLE : GONE);
+        cover.setAlpha(1f);
+        cover.setVisibility(VISIBLE);
+    }
+
+    /**
+     * Shown again while CarPlay runs (a hidden auto-connect, or back from the dash): the new
+     * surface is empty, so it showed black for about half a second until the hand-over settled
+     * and the picture came (car, 9 Dec). The cover, without a spinner, stays until xcertplay
+     * says the picture is drawn (or AFTER_ATTACH_MS after the hand-over, for one that never says).
+     */
+    private boolean coverUntilPicture;
+
+    private void coverForShow() {
+        if (status.getVisibility() == VISIBLE || cover.getVisibility() == VISIBLE || !link.reportsPicture()) return;
+        raiseCover(false);
+        coverUntilPicture = true;
+        removeCallbacks(uncover);
+        postDelayed(uncover, COVER_MAX_MS);              // in case no hand-over comes
+    }
+
+    /** xcertplay drew the picture on the surface handed over last. */
+    void pictureShown() {
+        if (!coverUntilPicture) return;
+        coverUntilPicture = false;
+        if (cover.getVisibility() == VISIBLE) uncover.run();
     }
 
     private android.widget.ProgressBar spinner;
@@ -407,7 +437,10 @@ final class CarPlayPane extends FrameLayout implements SurfaceHolder.Callback {
         attached = false;
     }
 
-    @Override public void surfaceCreated(SurfaceHolder h) { holder = h; }
+    @Override public void surfaceCreated(SurfaceHolder h) {
+        holder = h;
+        coverForShow();
+    }
 
     @Override public void surfaceChanged(SurfaceHolder h, int format, int w, int height) {
         holder = h;

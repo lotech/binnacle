@@ -42,6 +42,8 @@ final class CarPlayLink implements ServiceConnection {
         void onNowPlaying(NowPlaying now);
         /** The route the iPhone is guiding to, or null for none (xcertplay API 3; issue #180). */
         void onRoute(Route route);
+        /** CarPlay's picture is drawn on the surface attached last (xcertplay API 6). */
+        void onPicture();
     }
 
     static final int STATE_IDLE = 0, STATE_NEEDS_SETUP = 1, STATE_CONNECTING = 2, STATE_STREAMING = 3,
@@ -57,9 +59,12 @@ final class CarPlayLink implements ServiceConnection {
             TX_KEY = 6, TX_START = 7, TX_DISCONNECT = 8, TX_SETTINGS = 9, TX_SIZES = 10, TX_DARK = 11;
     /** The first xcertplay API with setDarkMode (TX_DARK). */
     private static final int API_DARK = 4;
+    /** The first xcertplay API that says when the picture is drawn (MSG_PICTURE). */
+    private static final int API_PICTURE = 6;
     /** The bound xcertplay's API version, or 0 while unbound. */
     private int apiVersion;
-    private static final int MSG_STATE = 1, MSG_HOST_UI = 2, MSG_LAYOUT = 3, MSG_NOW_PLAYING = 4, MSG_ROUTE = 5;
+    private static final int MSG_STATE = 1, MSG_HOST_UI = 2, MSG_LAYOUT = 3, MSG_NOW_PLAYING = 4, MSG_ROUTE = 5,
+            MSG_PICTURE = 6;
 
     private final Context context;
     private final Listener listener;
@@ -88,6 +93,8 @@ final class CarPlayLink implements ServiceConnection {
                     listener.onCarPlayState(state, stage);
                 } else if (m.what == MSG_HOST_UI) {
                     listener.onHostUi();
+                } else if (m.what == MSG_PICTURE) {
+                    listener.onPicture();
                 } else if (m.what == MSG_LAYOUT) {
                     int[] video = m.peekData() != null ? m.peekData().getIntArray("video") : null;
                     listener.onVideoLayout(video != null && video.length == 4 ? video : new int[0]);
@@ -333,6 +340,11 @@ final class CarPlayLink implements ServiceConnection {
     }
 
     void start() { call(TX_START, token(), false); }
+
+    /** True when xcertplay tells us once its picture is drawn (onPicture), so a cover can wait for it. */
+    boolean reportsPicture() {
+        return apiVersion >= API_PICTURE;
+    }
 
     /** Asks CarPlay for the dark or light look (xcertplay API 4 and later; older ones keep their own). */
     void setDark(boolean dark) {

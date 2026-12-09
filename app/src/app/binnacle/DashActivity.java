@@ -339,6 +339,9 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         @Override public void onRoute(Route route) {
             setRoute(route);
         }
+        @Override public void onPicture() {
+            carplay.pictureShown();
+        }
         @Override public void onCarPlayState(int state, String stage) {
             carplay.showState(state, stage);
             // the dock's CarPlay button pulses while CarPlay connects (also behind the dash, for

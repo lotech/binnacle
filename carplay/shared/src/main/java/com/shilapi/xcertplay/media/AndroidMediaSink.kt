@@ -55,6 +55,12 @@ class AndroidMediaSink(
     private val microphoneGainPercent: Int = MicrophoneGain.DEFAULT_PERCENT,
     mediaMetricsMonitor: MediaMetricsMonitor? = null,
     onScreenStreamActiveChanged: ((Int, Boolean) -> Unit)? = null,
+    /**
+     * The first picture since a screen's Surface was handed over has been drawn on it (stream
+     * type, that Surface), from a decoder or GL thread. A host keeps a cover over a newly shown
+     * view until then, so the empty Surface never shows as black.
+     */
+    private val onPictureShown: ((Int, Surface) -> Unit)? = null,
     private val videoSizes: Map<Int, Pair<Int, Int>> = emptyMap(),
     private val mediaTap: MediaTap? = null,
     private val onClosed: () -> Unit = {},
@@ -235,6 +241,7 @@ class AndroidMediaSink(
                 requestKeyFrame = { videoRecoveryHandlers[type]?.invoke() ?: false },
                 midStream = midStream,
                 decodeUnseen = type == STREAM_TYPE_MAIN_SCREEN,
+                onPictureShown = { shown -> onPictureShown?.invoke(type, shown) },
             )
         }
 
@@ -366,6 +373,8 @@ private class VideoDecoder(
     midStream: Boolean = false,
     /** Decode offscreen when no screen comes ([UnseenHold]); the main screen only, so no idle second codec. */
     decodeUnseen: Boolean = false,
+    /** The first picture drawn on a newly attached Surface (that Surface), once per hand-over. */
+    private val onPictureShown: (Surface) -> Unit = {},
 ) : Closeable {
     private val queue = VideoWorkQueue<VideoJob>(8) { job ->
         if (job is VideoJob.Frame) job.accessUnit.close()
@@ -392,6 +401,8 @@ private class VideoDecoder(
     @Volatile private var requestedSurface: Surface? = surface
     @Volatile private var detached: CountDownLatch? = null
     private var outputSurface: Surface? = surface
+    /** The Surface whose first picture is still to be reported; drawing happens on two threads. */
+    private val pictureAwaited = java.util.concurrent.atomic.AtomicReference<Surface?>(surface)
     private var heldFrame: VideoJob.Frame? = null
     private var heldSinceNs = 0L
     private val unseenHold = UnseenHold(decodeUnseen).also { if (surface != null) it.screenAttached() }
@@ -668,7 +679,10 @@ private class VideoDecoder(
     private fun colourTarget(surface: Surface?, parameters: VideoParameters): Surface {
         // With no screen, the colour renderer draws nowhere, or the codec renders offscreen.
         if (!colourConversion || colourFailed) return surface ?: offscreen().surface
-        val renderer = colour ?: VideoColourRenderer.create()?.also { colour = it }
+        val renderer = colour ?: VideoColourRenderer.create()?.also {
+            it.onDrawn = ::pictureDrawn
+            colour = it
+        }
         if (renderer == null) {
             colourFailed = true
             return surface ?: offscreen().surface
@@ -689,8 +703,15 @@ private class VideoDecoder(
         codecOnColour = false
     }
 
+    /** Reports the first picture on [surface] since it was attached; later ones and old Surfaces are ignored. */
+    private fun pictureDrawn(surface: Surface) {
+        if (pictureAwaited.compareAndSet(surface, null)) onPictureShown(surface)
+    }
+
     private fun changeSurface(surface: Surface?) {
         if (outputSurface === surface) return
+        // Before any redraw below: the renderer may draw the kept picture straight away.
+        pictureAwaited.set(surface)
         val wasUnseen = unseen && unseenPictureKept
         if (surface != null) unseenHold.screenAttached()
         val wasParked = parked
@@ -862,6 +883,8 @@ private class VideoDecoder(
                             renderedNs = System.nanoTime(),
                         )
                     }
+                    // Straight to the screen; through the renderer, it reports its own draws.
+                    if (render && !codecOnColour) outputSurface?.let(::pictureDrawn)
                     if (render && !renderedFrameLogged) {
                         renderedFrameLogged = true
                         Log.i(TAG, "video decoder rendered first frame bytes=${info.size}")
