@@ -52,7 +52,9 @@
 >   Bluetooth as a hands-free device, CarPlay call audio goes to the car over Bluetooth (car mic
 >   and echo cancelling; the dash-mic clean-up is skipped). With the "CarPlay" calling account
 >   enabled, calls are also mirrored into Android Telecom, so the car shows the caller and its
->   answer, hang-up and keypad buttons reach the iPhone as CarPlay telephony keys
+>   answer, hang-up and keypad buttons reach the iPhone as CarPlay telephony keys. A call is
+>   mirrored only if a car is connected as hands-free when it starts: some head units' Telecom
+>   turns the screen off 5 s into a call it can't route anywhere but the speaker
 > - Siri's voice goes to the car too: while the car plays the head unit's music over Bluetooth,
 >   Siri and other non-call microphone streams keep Android's normal audio mode (communication
 >   mode would move the voice to the head unit's own speaker)

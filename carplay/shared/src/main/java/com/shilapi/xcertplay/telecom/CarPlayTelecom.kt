@@ -13,6 +13,7 @@ import android.telecom.DisconnectCause
 import android.telecom.PhoneAccount
 import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
+import com.shilapi.xcertplay.media.BluetoothCallRoute
 
 /**
  * Mirrors CarPlay phone calls into Android Telecom as calls of our own phone account, so a car
@@ -22,7 +23,9 @@ import android.telecom.TelecomManager
  *
  * The account must be enabled once (Settings > Calling accounts, or
  * `adb shell telecom set-phone-account-enabled <component> carplay 0`); until then nothing is
- * mirrored and calls fall back to a plain Bluetooth audio link.
+ * mirrored and calls fall back to a plain Bluetooth audio link. A call is mirrored only when a car
+ * is connected as hands-free as it starts: with nowhere to route it but the speaker, this unit's
+ * Telecom turns the screen off 5 s after the call goes active (9 Dec).
  */
 internal object CarPlayTelecom {
     interface CallControl {
@@ -47,6 +50,8 @@ internal object CarPlayTelecom {
     private val requested = HashSet<String>()
     /** Calls Telecom couldn't take; their audio falls back to the plain link. */
     private val refused = HashSet<String>()
+    /** Refused calls that started with no hands-free car connected (see [onCallState]). */
+    private val withoutCar = HashSet<String>()
     /** A call dialled on the car, waiting for the iPhone's first call state to adopt it. */
     private var pendingDial: CarPlayConnection? = null
     private const val PENDING_KEY = "car-dialled"
@@ -119,6 +124,7 @@ internal object CarPlayTelecom {
         calls.clear()
         requested.clear()
         refused.clear()
+        withoutCar.clear()
     }
 
     @Synchronized
@@ -128,7 +134,7 @@ internal object CarPlayTelecom {
         this.control = null
     }
 
-    /** True when calls are mirrored into Telecom (account enabled); Telecom then owns call audio. */
+    /** The calling account is enabled: calls that start with a hands-free car connected are mirrored into Telecom. */
     @Synchronized
     fun enabled(): Boolean = try {
         val context = appContext ?: return false
@@ -152,6 +158,7 @@ internal object CarPlayTelecom {
             calls.remove(state.callUuid)
             requested.remove(state.callUuid)
             refused.remove(state.callUuid)
+            withoutCar.remove(state.callUuid)
             connections.remove(state.callUuid)?.endFromPhone()
             return
         }
@@ -179,6 +186,19 @@ internal object CarPlayTelecom {
             return
         }
         if (state.callUuid in requested || state.callUuid in refused || !enabled()) return
+        // Without a car on this unit's hands-free link a Telecom call gives the car nothing (no call
+        // screen, no audio link), and this firmware's Telecom turns the screen off 5 s after such a
+        // speaker-only call goes active (InCallScreenOffControllerEx); parked, the dash then ends
+        // CarPlay and the screen stays dark until the car sleeps (owner's car, 9 Dec: the Tesla was
+        // on the iPhone's own Bluetooth). Refused for the whole call, like a call Telecom turned
+        // down, and so is any call that comes in while one like it is still on: a car that connects
+        // meanwhile doesn't get a late Telecom call opening a link the other call isn't on. (Such a
+        // call stays on the head unit's own audio: the route only starts as a call begins.)
+        if (withoutCar.isNotEmpty() || !BluetoothCallRoute.handsFreeCarConnected()) {
+            withoutCar += state.callUuid
+            refuse(state.callUuid, "call not mirrored: no car connected for calls (or no Bluetooth access)")
+            return
+        }
         if (state.direction == CarPlayCallState.DIRECTION_OUTGOING &&
             context.checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED
         ) {
