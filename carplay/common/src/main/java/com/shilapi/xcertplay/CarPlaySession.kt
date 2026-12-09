@@ -99,6 +99,8 @@ internal object CarPlaySession {
         open fun onHostUiRequested(): Boolean = false
         /** About to start a new controller. */
         open fun onBeforeStart() = Unit
+        /** The first picture has been drawn on [surface], the one shown for stream [type] (main thread). */
+        open fun onPictureShown(type: Int, surface: Surface) = Unit
 
         internal val surfaces = mutableMapOf<Int, Surface>()
         internal val surfaceStamps = mutableMapOf<Int, Long>()
@@ -854,6 +856,12 @@ internal object CarPlaySession {
                 debugLog = { appendFileLog(it) },
                 onScreenStreamActiveChanged = { type, active ->
                     onScreenStreamStateChanged(controllerGeneration, type, active)
+                },
+                onPictureShown = { type, shown ->
+                    mainHandler.post {
+                        // still the surface on screen: a report for one already swapped out is stale
+                        if (shownSurfaces[type] === shown) clients.forEach { it.onPictureShown(type, shown) }
+                    }
                 },
             ).also { outputs?.bind(it) }
         } catch (error: Exception) { outputs?.close(); throw error }

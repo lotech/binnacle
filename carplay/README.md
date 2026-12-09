@@ -175,6 +175,10 @@
 > - Embedding API 5: the route message also carries the next turn (the distance to it as the
 >   iPhone shows it, its maneuver type, description and the road after it), read from the
 >   route guidance maneuver updates, for the embedding app's next-turn card
+> - Embedding API 6: message 6 tells the embedding app that CarPlay's picture is drawn on the
+>   surface it attached last (once per attach), so it can keep a cover over a newly shown view
+>   until then instead of showing the empty surface as black (car, 9 Dec: half a second of black
+>   when CarPlay was shown after a hidden auto-connect)
 > - Dropping a closed controller sets a new connection stage first, as every other teardown does,
 >   so an embedding app never sees the old "active" stage after the session has gone
 

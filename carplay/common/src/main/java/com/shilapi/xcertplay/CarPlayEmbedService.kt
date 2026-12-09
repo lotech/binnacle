@@ -221,6 +221,19 @@ class CarPlayEmbedService : Service() {
         override fun onScreenStreamsChanged() = publishState()
         override fun onSessionChanged() = publishState()
 
+        /**
+         * What 6 (API 6): CarPlay's picture is now drawn on the surface this client attached last,
+         * so a cover it keeps over a newly shown view can go. Sent once per attach.
+         */
+        override fun onPictureShown(type: Int, surface: Surface) {
+            if (type != CarPlaySession.SCREEN_TYPE_MAIN || surface !== this@CarPlayEmbedService.surface) return
+            try {
+                listener?.send(Message.obtain(null, MSG_PICTURE))
+            } catch (error: RemoteException) {
+                Log.w(TAG, "embedding client unreachable", error)
+            }
+        }
+
         override fun onHostUiRequested(): Boolean {
             // Only a client that is showing CarPlay decides what the car-maker tile does.
             val target = listener ?: return false
@@ -464,12 +477,13 @@ class CarPlayEmbedService : Service() {
 
     companion object {
         private const val TAG = "xcertplay-embed"
-        const val API_VERSION = 5
+        const val API_VERSION = 6
         const val MSG_STATE = 1
         const val MSG_HOST_UI = 2
         const val MSG_LAYOUT = 3
         const val MSG_NOW_PLAYING = 4
         const val MSG_ROUTE = 5
+        const val MSG_PICTURE = 6
         private const val COVER_PX = 256
         private const val MAX_SIZE = 8192
         private const val MAX_DECLARED_SIZES = 4
