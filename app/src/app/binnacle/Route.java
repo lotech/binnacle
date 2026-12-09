@@ -52,15 +52,21 @@ final class Route {
     /** Settings → Display → Next turn: the card while CarPlay is hidden (on by default). */
     static final String NEXT_TURN_KEY = "next_turn";
 
-    /** The arrow the next-turn card draws. */
+    /**
+     * The arrow the next-turn card draws: a square turn, a slight one (about 45°), a sharp one
+     * (about 135°), or a fork that keeps to one side (owner, 9 Dec: "keep right" and "bear left"
+     * all showed as square turns).
+     */
     static final int ARROW_STRAIGHT = 0, ARROW_LEFT = 1, ARROW_RIGHT = 2, ARROW_UTURN = 3,
-            ARROW_ROUNDABOUT = 4, ARROW_ARRIVE = 5;
+            ARROW_ROUNDABOUT = 4, ARROW_ARRIVE = 5, ARROW_SLIGHT_LEFT = 6, ARROW_SLIGHT_RIGHT = 7,
+            ARROW_SHARP_LEFT = 8, ARROW_SHARP_RIGHT = 9, ARROW_KEEP_LEFT = 10, ARROW_KEEP_RIGHT = 11;
 
     /**
      * The next turn as Apple Maps sends it over CarPlay: its distance as the iPhone shows it
-     * ("300" "m"), the maneuver type (iAP2 ManeuverType: 1 left, 2 right, 13 keep left, 28 and up
-     * roundabout exits, as seen from Apple Maps, Nov 2026; 47 to 53 sharp, slight and
-     * highway changes from the published list, not seen yet), its description ("Turn
+     * ("300" "m"), the maneuver type (iAP2 ManeuverType, the same 0..53 as CarPlay's
+     * CPManeuverType: 1 left, 2 right, 3 straight on, 8 off ramp, 11 start, 12 and 25 arrive,
+     * 13 keep left, 28 and up roundabout exits, as seen from Apple Maps, Nov 2026; 47 to 53 sharp,
+     * slight and highway changes from the published list, not seen yet), its description ("Turn
      * left", or often just the road) and the road after it.
      */
     static final class Turn {
@@ -107,10 +113,21 @@ final class Route {
             return !text.isEmpty() ? text : road;
         }
 
+        /**
+         * The arrow for the maneuver type. Types with no side (8 off ramp, 9 on ramp, 51 change
+         * highway) stay straight: which side they leave by depends on the country's driving side,
+         * which the turn doesn't carry.
+         */
         int arrow() {
             switch (type) {
-                case 1: case 13: case 20: case 22: case 47: case 49: case 52: return ARROW_LEFT;
-                case 2: case 14: case 21: case 23: case 48: case 50: case 53: return ARROW_RIGHT;
+                case 1: case 20: return ARROW_LEFT;                 // left turn, left turn at the end of the road
+                case 2: case 21: return ARROW_RIGHT;
+                case 49: return ARROW_SLIGHT_LEFT;
+                case 50: return ARROW_SLIGHT_RIGHT;
+                case 47: return ARROW_SHARP_LEFT;
+                case 48: return ARROW_SHARP_RIGHT;
+                case 13: case 22: case 52: return ARROW_KEEP_LEFT;   // keep left, off ramp left, change highway left
+                case 14: case 23: case 53: return ARROW_KEEP_RIGHT;
                 case 4: case 18: case 19: case 26: return ARROW_UTURN;
                 case 6: case 7: return ARROW_ROUNDABOUT;
                 case 10: case 12: case 24: case 25: case 27: return ARROW_ARRIVE;
