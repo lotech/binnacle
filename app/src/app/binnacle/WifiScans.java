@@ -99,7 +99,18 @@ final class WifiScans {
     interface Note {
         /** busy: still working, the note stays until home Wi-Fi joins (or a timeout). */
         void show(String text, boolean busy);
+        /** The dash is on home Wi-Fi now. */
+        boolean onWifi();
     }
+
+    /**
+     * The first join after Wi-Fi comes back on can fail: on 9 Dec the scan found home Wi-Fi and
+     * Android tried it, but the WPA handshake timed out the moment the radio switched its country
+     * to NZ, and Android didn't try again for about 50 s (opening Android's Wi-Fi page, whose scan
+     * joined it at once, was the way out). So if the dash isn't on Wi-Fi this long after the
+     * rejoin, it scans once more (WIFI_REJOIN: scans on, Wi-Fi on, one scan; owner OK 9 Dec).
+     */
+    private static final long RETRY_MS = 15_000;
 
     /** The latest rejoin; a cancel moves it on, so a queued one is skipped and a running one stays quiet. */
     private static volatile int rejoinAttempt;
@@ -112,6 +123,23 @@ final class WifiScans {
      */
     static void cancelRejoin() {
         rejoinAttempt++;
+    }
+
+    /** One more scan for a rejoin that hasn't joined yet (see RETRY_MS). Main thread. */
+    private static void retry(int attempt, Note note) {
+        // cancelled or replaced, already joined, or CarPlay has since paused scanning again
+        if (attempt != rejoinAttempt || note.onWifi() || !Boolean.TRUE.equals(wanted)) return;
+        SHELL.execute(new Runnable() {
+            @Override public void run() {
+                try {
+                    LocalShell.Command cmd = LocalShell.Command.WIFI_REJOIN;
+                    LocalShell.run(cmd);
+                    Log.i(TAG, "home Wi-Fi not joined yet: scanning again");
+                } catch (Exception e) {
+                    Log.w(TAG, "Wi-Fi rescan failed: " + e.getMessage());
+                }
+            }
+        });
     }
 
     static void rejoin(Context context, SharedPreferences prefs, final boolean carplayRunning, final Note note) {
@@ -174,6 +202,9 @@ final class WifiScans {
                         if (done) scansOn = true; else wanted = scansOn;
                         if (attempt != rejoinAttempt) return;   // cancelled meanwhile: say nothing more
                         note.show(shown, done);   // done: stays until the dash is on Wi-Fi
+                        if (done && !skipped) MAIN.postDelayed(new Runnable() {
+                            @Override public void run() { retry(attempt, note); }
+                        }, RETRY_MS);
                     }
                 });
             }
