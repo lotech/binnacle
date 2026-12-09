@@ -290,9 +290,14 @@ only '^android/media/AudioManager\.' 'app/binnacle/StartupVolume'
 never '^android/media/AudioManager\.(setParameters|setMode|setRingerMode|setMicrophoneMute|setSpeakerphoneOn|setBluetoothScoOn|startBluetoothSco|setStreamMute|setStreamSolo|setWiredHeadsetOn|adjustVolume|adjustSuggestedStreamVolume|setAllowedCapturePolicy)$|^android/media/AudioSystem'
 [ "$(refs '^android/media/AudioManager\.(setStreamVolume|adjustStreamVolume)$' | wc -l | tr -d ' ')" = 2 ] || bad "StartupVolume may set the music level and unmute it, once each"
 
-# Bluetooth: only BluetoothName (owner OK 2 Dec) and PhoneAlerts (below). BluetoothName: only the adapter's name and on/off state:
+# Bluetooth: only BluetoothName (owner OK 2 Dec), PhoneAlerts (below) and BluetoothKeepOn (owner OK 9 Dec, below). BluetoothName: only the adapter's name and on/off state:
 # read them, and one setName between the two fixed names (its strings pinned below).
-only '^android/bluetooth/' 'app/binnacle/(BluetoothName|PhoneAlerts)'
+only '^android/bluetooth/' 'app/binnacle/(BluetoothName|PhoneAlerts|BluetoothKeepOn)'
+# BluetoothKeepOn (owner OK 9 Dec): reads the adapter's state and turns it back on, once, in turnOn.
+refs '^android/bluetooth/' | awk -F'\t' '$1 ~ /^app\/binnacle\/BluetoothKeepOn([$].*)?$/ && $4 !~ /^android\/bluetooth\/BluetoothAdapter(\.(getDefaultAdapter|isEnabled|getState|enable|ACTION_STATE_CHANGED|EXTRA_STATE|STATE_OFF|STATE_ON))?$/' | grep . >&2 \
+    && bad "BluetoothKeepOn may only read the adapter's state and turn it on (above)"
+[ "$(refs '^android/bluetooth/BluetoothAdapter\.enable$' | wc -l | tr -d ' ')" = 1 ] || bad "exactly one Bluetooth enable allowed (BluetoothKeepOn.turnOn)"
+only_method '^android/bluetooth/BluetoothAdapter\.enable$' 'app/binnacle/BluetoothKeepOn' 'turnOn'
 refs '^android/bluetooth/' | awk -F'\t' '$1 ~ /^app\/binnacle\/BluetoothName([$].*)?$/ && $4 !~ /^android\/bluetooth\/BluetoothAdapter(\.(getDefaultAdapter|isEnabled|getName|setName))?$/' | grep . >&2 \
     && bad "BluetoothName may only read the adapter's name and state and rename it (above)"
 [ "$(refs '^android/bluetooth/BluetoothAdapter\.setName$' | wc -l | tr -d ' ')" = 1 ] || bad "exactly one Bluetooth rename allowed (BluetoothName.set)"

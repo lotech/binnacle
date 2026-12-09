@@ -1,8 +1,8 @@
 #!/bin/bash
 # ABSOLUTE RULE: this app never sends anything to the CAN bus or the MCU. It only receives.
 # Dash-local writes (a setting or property on the unit itself) are allowed only when the owner has
-# approved that exact change, and only as a pinned LocalShell command below (CLAUDE.md), or the one
-# pinned Android API exception in 6c (BluetoothName). PhoneAlerts (6d) talks Bluetooth LE to the
+# approved that exact change, and only as a pinned LocalShell command below (CLAUDE.md), or the two
+# pinned Android API exceptions in 6c (BluetoothName) and 6e (BluetoothKeepOn). PhoneAlerts (6d) talks Bluetooth LE to the
 # iPhone only (its notification feed), never to the car.
 # This guard runs before every build (build.sh) and fails it if the source could write to the car.
 set -uo pipefail
@@ -292,8 +292,9 @@ grep -nE '\.uninstall\(|setInstallerPackageName|setInstallReason|setGrantedRunti
 #     disable, scan, pair, connect or profile). check_bytecode.sh pins the same calls.
 B=src/app/binnacle/BluetoothName.java
 P=src/app/binnacle/PhoneAlerts.java
+K=src/app/binnacle/BluetoothKeepOn.java
 for f in $(grep -rlE 'android\.bluetooth|Bluetooth(Adapter|Manager|Device|Gatt|Socket|Profile|LeScanner|LeAdvertiser)' src); do
-  [ "$f" = "$B" ] || [ "$f" = "$P" ] || bad "Bluetooth used outside BluetoothName and PhoneAlerts: $f"
+  [ "$f" = "$B" ] || [ "$f" = "$P" ] || [ "$f" = "$K" ] || bad "Bluetooth used outside BluetoothName, PhoneAlerts and BluetoothKeepOn: $f"
 done
 grep -qxF '    static final String FACTORY = "A007";' "$B" && grep -qxF '    static final String NAME = "CarPlay";' "$B" || bad "BluetoothName's names changed"
 [ "$(grep -c 'setName(' "$B")" = 1 ] && grep -qxF '        if (!a.setName(to)) throw new IllegalStateException("Android refused the name");' "$B" \
@@ -336,6 +337,19 @@ grep -n 'Log\.' "$P" | grep -vE '^[0-9]+: *Log\.[iw]\(TAG, "[^"\\]*"\);$' && bad
 grep -nE 'SharedPreferences|File|Writer|OutputStream' "$P" && bad "PhoneAlerts keeps nothing (above)"
 grep -nE 'System\.(out|err)|Log\.|printStackTrace' src/app/binnacle/AlertBanner.java "$A" && bad "the banner and PhoneAlert never log (above)"
 grep -nE 'System\.(out|err)|printStackTrace' "$P" && bad "PhoneAlerts logs only through Log with fixed text (above)"
+
+# 6e. BluetoothKeepOn (owner OK 9 Dec): turns the dash's Android Bluetooth back on after the car
+#     service turned it off for a sleep, only while the screen is off, at most TRIES times per
+#     sleep, only with its switch on. One enable(), nothing else: never disable, pair, scan or
+#     connect. check_bytecode.sh pins the same calls.
+[ "$(grep -c '\.enable(' "$K")" = 1 ] && grep -qxF '        boolean asked = a.enable();' "$K" \
+    && grep -qxF '        if (power == null || power.isInteractive()) return;   // only while the car sleeps' "$K" \
+    && grep -qxF '        if (a == null || a.isEnabled() || tries[0] >= TRIES) return;' "$K" \
+    && grep -qxF '        if (!prefs.getBoolean(KEY, DEFAULT)) return;' "$K" \
+    && grep -qxF '    static final int TRIES = 3;' "$K" && grep -qxF '    static final boolean DEFAULT = false;' "$K" \
+    || bad "BluetoothKeepOn: one enable(), only with the switch on, the screen off and fewer than 3 tries"
+grep -nE '\.(disable|setName|createBond|removeBond|startDiscovery|cancelDiscovery|setScanMode|getProfileProxy|listenUsing[A-Za-z]*|getRemoteDevice|getBondedDevices|getBluetoothLe[A-Za-z]*|startLeScan|connectGatt|factoryReset)\(' "$K" \
+    && bad "BluetoothKeepOn may only turn Bluetooth on (above)"
 
 [ $fail -eq 0 ] && echo "check_readonly: OK (receive-only: IMcuService register/unregister only)"
 exit $fail
