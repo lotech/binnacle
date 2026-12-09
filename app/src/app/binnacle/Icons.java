@@ -160,6 +160,48 @@ final class Icons {
                 path.lineTo(27, -14);
                 path.lineTo(10, 3);
                 break;
+            case Route.ARROW_SLIGHT_LEFT:
+            case Route.ARROW_SLIGHT_RIGHT:
+                // up, then off at 45° (bear / slight)
+                if (kind == Route.ARROW_SLIGHT_LEFT) c.scale(-1, 1);
+                path.moveTo(-12, 32);
+                path.lineTo(-12, 8);
+                path.quadTo(-12, -4, -3, -13);
+                path.lineTo(14, -30);
+                path.moveTo(14, -8);
+                path.lineTo(14, -30);
+                path.lineTo(-8, -30);
+                break;
+            case Route.ARROW_SHARP_LEFT:
+            case Route.ARROW_SHARP_RIGHT:
+                // up, then back down at 135°
+                if (kind == Route.ARROW_SHARP_LEFT) c.scale(-1, 1);
+                path.moveTo(-18, 32);
+                path.lineTo(-18, -4);
+                path.quadTo(-18, -30, 2, -12);
+                path.lineTo(22, 8);
+                path.moveTo(22, -10);
+                path.lineTo(22, 8);
+                path.lineTo(4, 8);
+                break;
+            case Route.ARROW_KEEP_LEFT:
+            case Route.ARROW_KEEP_RIGHT: {
+                // a fork: the road straight on faint, the branch to take at 45° (keep, exit);
+                // its head is shorter than the others' so it clears the faint road (9 px stroke)
+                if (kind == Route.ARROW_KEEP_LEFT) c.scale(-1, 1);
+                int alpha = arrow.getAlpha();
+                arrow.setAlpha(Math.round(alpha * 0.35f));
+                c.drawLine(-13, 8, -13, -26, arrow);
+                arrow.setAlpha(alpha);
+                path.moveTo(-13, 32);
+                path.lineTo(-13, 8);
+                path.quadTo(-13, -2, -6, -9);
+                path.lineTo(17, -32);
+                path.moveTo(17, -16);
+                path.lineTo(17, -32);
+                path.lineTo(1, -32);
+                break;
+            }
             case Route.ARROW_UTURN:
                 path.moveTo(14, 32);
                 path.lineTo(14, -8);

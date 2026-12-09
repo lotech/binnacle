@@ -53,8 +53,25 @@ public class RouteTest {
         check("unknown type: the description", "Somewhere".equals(new Route.Turn("400", "m", 99, "Somewhere", null).instruction()));
         check("a road that starts like a verb", "Roundabout, 2nd exit · Enterprise Dr".equals(new Route.Turn("100", "m", 29, "Enterprise Dr", null).instruction()));
         check("bear left", "Bear left · High St".equals(new Route.Turn("100", "m", 49, "High St", null).instruction())
-                && new Route.Turn("", "", 49, "", "").arrow() == Route.ARROW_LEFT
-                && new Route.Turn("", "", 48, "", "").arrow() == Route.ARROW_RIGHT);
+                && new Route.Turn("", "", 49, "", "").arrow() == Route.ARROW_SLIGHT_LEFT
+                && new Route.Turn("", "", 50, "", "").arrow() == Route.ARROW_SLIGHT_RIGHT
+                && new Route.Turn("", "", 47, "", "").arrow() == Route.ARROW_SHARP_LEFT
+                && new Route.Turn("", "", 48, "", "").arrow() == Route.ARROW_SHARP_RIGHT);
+        check("keep, exit and highway change to a side: a fork, not a square turn",
+                new Route.Turn("", "", 13, "", "").arrow() == Route.ARROW_KEEP_LEFT
+                && new Route.Turn("", "", 14, "", "").arrow() == Route.ARROW_KEEP_RIGHT
+                && new Route.Turn("", "", 22, "", "").arrow() == Route.ARROW_KEEP_LEFT
+                && new Route.Turn("", "", 23, "", "").arrow() == Route.ARROW_KEEP_RIGHT
+                && new Route.Turn("", "", 52, "", "").arrow() == Route.ARROW_KEEP_LEFT
+                && new Route.Turn("", "", 53, "", "").arrow() == Route.ARROW_KEEP_RIGHT);
+        check("no side given: straight on", new Route.Turn("", "", 8, "", "").arrow() == Route.ARROW_STRAIGHT
+                && new Route.Turn("", "", 9, "", "").arrow() == Route.ARROW_STRAIGHT
+                && new Route.Turn("", "", 51, "", "").arrow() == Route.ARROW_STRAIGHT);
+        check("square turns and U-turns stay", new Route.Turn("", "", 20, "", "").arrow() == Route.ARROW_LEFT
+                && new Route.Turn("", "", 21, "", "").arrow() == Route.ARROW_RIGHT
+                && new Route.Turn("", "", 26, "", "").arrow() == Route.ARROW_UTURN
+                && new Route.Turn("", "", 6, "", "").arrow() == Route.ARROW_ROUNDABOUT
+                && new Route.Turn("", "", 46, "", "").arrow() == Route.ARROW_ROUNDABOUT);
         check("card: move on its own", "Turn left".equals(new Route.Turn("300", "m", 1, "Main St", "Main St").action()));
         check("card: road below", "Main St".equals(new Route.Turn("300", "m", 1, "Main St", "Main St").place()));
         check("card: Apple's sentence, road below", "Turn right".equals(new Route.Turn("50", "m", 2, "Turn right", "Hill St").action())
@@ -64,7 +81,7 @@ public class RouteTest {
                 && "".equals(new Route.Turn("400", "m", 99, "Somewhere", null).place()));
         check("nothing at all: empty", "".equals(new Route.Turn("400", "m", -1, null, null).instruction()));
         check("arrows", new Route.Turn("", "", 1, "", "").arrow() == Route.ARROW_LEFT
-                && new Route.Turn("", "", 14, "", "").arrow() == Route.ARROW_RIGHT
+                && new Route.Turn("", "", 2, "", "").arrow() == Route.ARROW_RIGHT
                 && new Route.Turn("", "", 30, "", "").arrow() == Route.ARROW_ROUNDABOUT
                 && new Route.Turn("", "", 12, "", "").arrow() == Route.ARROW_ARRIVE
                 && new Route.Turn("", "", 3, "", "").arrow() == Route.ARROW_STRAIGHT);
