@@ -381,6 +381,23 @@ public class RightPanelView extends View {
         invalidate();
     }
 
+    /**
+     * A note about the car in the same pill (owner, 9 Dec: say when the car's Bluetooth is on
+     * another phone; "Car isn't on CarPlay's Bluetooth"), for CAR_NOTE_MS. A Wi-Fi join or question showing keeps its place.
+     */
+    private static final long CAR_NOTE_MS = 10_000;
+
+    /** False when a Wi-Fi note has the pill: the caller says it another way. */
+    boolean carNote(String text) {
+        if (netNote != null) return false;   // a Wi-Fi note is up: its own few seconds first
+        netNote = text;
+        netBusy = netAsking = false;
+        removeCallbacks(clearNetNote);
+        postDelayed(clearNetNote, CAR_NOTE_MS);
+        invalidate();
+        return true;
+    }
+
     private void drawNetNote(Canvas c) {
         if (netNote == null) return;
         // over the outside temperature for a few seconds: the row has no other free space

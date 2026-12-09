@@ -325,7 +325,12 @@ public class HubActivity extends Activity {
             case UNIT_TAB: content.addView(cards(
                     stack(unitSetupCard()),
                     // Pair with car top right, not under the long Unit setup list (owner, 3 Dec)
-                    stack(UnitSetup.installed(this, UnitSetup.XCERTPLAY) ? pairCarCard() : null, thisUnitCard(), networkAdbCard()))); break;
+                    // under Pair with car, with the other car Bluetooth card (BluetoothKeepOn, owner OK 9 Dec)
+                    // also while it is on without Binnacle's CarPlay, so it can always be turned off here
+                    stack(UnitSetup.installed(this, UnitSetup.XCERTPLAY) ? pairCarCard() : null,
+                            UnitSetup.installed(this, UnitSetup.XCERTPLAY) || prefs.getBoolean(BluetoothKeepOn.KEY, BluetoothKeepOn.DEFAULT)
+                                    ? switchCard("Keep Bluetooth on while the car sleeps", "So the car finds the dash first", BluetoothKeepOn.KEY, BluetoothKeepOn.DEFAULT) : null,
+                            thisUnitCard(), networkAdbCard()))); break;
             // two independent columns: in a two-column grid each row is as tall as its taller cell,
             // which left a gap under the short cards (owner, 8 Nov); developer switches at the bottom
             default: content.addView(cards(

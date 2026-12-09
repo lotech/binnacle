@@ -184,6 +184,12 @@ edit "PhoneAlerts: turns Bluetooth on"      PhoneAlerts.java 's|            adve
 edit "PhoneAlerts: logs a notification"     PhoneAlerts.java 's|        if (!askingGone) sink.onPhoneAlert(a);|        Log.i(TAG, a.message);\n        if (!askingGone) sink.onPhoneAlert(a);|' any
 edit "PhoneAlerts: logs beside fixed text"  PhoneAlerts.java 's|                    Log.i(TAG, "iPhone notifications on");|                    Log.i(TAG, "iPhone notifications on"); Log.i(TAG, String.valueOf(asking));|' any
 edit "BluetoothName: inner class enables Bluetooth" BluetoothName.java 's|    static boolean isOn() {|    static final Runnable ON = new Runnable() { public void run() { BluetoothAdapter.getDefaultAdapter().enable(); } };\n\n    static boolean isOn() {|'
+edit "BluetoothKeepOn: turns Bluetooth off"   BluetoothKeepOn.java 's|        boolean asked = a.enable();|        a.disable();\n        boolean asked = a.enable();|'
+edit "BluetoothKeepOn: also with the screen on" BluetoothKeepOn.java 's|        if (power == null \|\| power.isInteractive()) return;   // only while the car sleeps||' any
+edit "BluetoothKeepOn: no limit on tries"     BluetoothKeepOn.java 's|TRIES = 3;|TRIES = 1000;|' any
+edit "BluetoothKeepOn: on by default"         BluetoothKeepOn.java 's|DEFAULT = false;|DEFAULT = true;|' any
+edit "BluetoothKeepOn: a second enable"       BluetoothKeepOn.java 's|                turnOn(context, prefs, power, tries);|                BluetoothAdapter.getDefaultAdapter().enable();|'
+edit "BluetoothKeepOn: lists paired devices"  BluetoothKeepOn.java 's|        tries\[0\]++;|        tries[0] += a.getBondedDevices().size();|'
 fake_nested() {
     local d; d=$(copy_app)
     printf 'package app.binnacle;\nfinal class LocalShell$X { static void go() throws Exception { new java.net.Socket("127.0.0.1", 5555).close(); } }\n' > "$d/src/app/binnacle/Evil.java"

@@ -177,6 +177,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
     private final BroadcastReceiver screenOff = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) { carplayAuto.onScreenOn(); return; }
+            carElsewhere.reset();   // a wake gives Android its own 30 s to bring the car back
             // the car sleeps only when parked: a screen time-out behind another app while driving
             // (Android's 10 min, the dash keeps its own screen on) must not end CarPlay, nor an
             // auto-connect attempt (it keeps its 90 s limit and its show-on-connect)
@@ -190,6 +191,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
     @Override protected void onDestroy() {
         destroying = true;      // the unbind below is not xcertplay going away
         handler.removeCallbacks(carplayLost);
+        handler.removeCallbacks(carElsewhereLook);
         carplayAuto.release();
         try { unregisterReceiver(screenOff); } catch (RuntimeException ignored) { }
         // closed for good (not recreated): nothing will hear CarPlay end, so scanning goes back on now
@@ -235,6 +237,40 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
      */
     private NowPlaying latestNowPlaying;
     private boolean carplayConnected;
+
+    /**
+     * While CarPlay is connected, a look every few seconds for the car's Bluetooth audio; a note
+     * when the car has been on another device for a while (CarElsewhere; owner, 9 Dec: a call's
+     * sound came out of the dash because the car had taken the iPhone directly). Reads only. Over
+     * the outside temperature, or as a toast while CarPlay fills the screen and hides that panel.
+     */
+    static final String CAR_BT_SEEN = "car_bt_seen";
+    private static final String CAR_ELSEWHERE = "Car isn't on CarPlay's Bluetooth";
+    private final CarElsewhere carElsewhere = new CarElsewhere();
+    private long lastCarLook = -1;
+    private final Runnable carElsewhereLook = new Runnable() {
+        @Override public void run() {
+            if (!carplayConnected || destroying || !resumed) return;   // onResume starts it again
+            long now = SystemClock.uptimeMillis();
+            // a gap (the dash was behind another app): what happened meanwhile is unknown, so wait afresh
+            if (lastCarLook >= 0 && now - lastCarLook > 2 * CarElsewhere.STEP_MS) carElsewhere.reset();
+            lastCarLook = now;
+            boolean carAudio = StartupVolume.carBluetoothAudio(DashActivity.this);
+            android.content.SharedPreferences prefs = app.prefs();
+            if (carAudio && !prefs.getBoolean(CAR_BT_SEEN, false)) prefs.edit().putBoolean(CAR_BT_SEEN, true).apply();
+            android.os.PowerManager power = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+            // the dash in front too: a note drawn under another app would count as seen
+            boolean awake = (power == null || power.isInteractive()) && resumed;
+            if (carElsewhere.step(now, true, awake, carAudio, prefs.getBoolean(CAR_BT_SEEN, false))) {
+                android.util.Log.i("binnacle", "car's Bluetooth audio missing for "
+                        + CarElsewhere.AFTER_MS / 1000 + " s with CarPlay connected: note shown");
+                // a Wi-Fi join or question keeps the pill: then a toast, so the note is never lost
+                if (right.getVisibility() != View.VISIBLE || !right.carNote(CAR_ELSEWHERE))
+                    Toast.makeText(DashActivity.this, CAR_ELSEWHERE, Toast.LENGTH_LONG).show();
+            }
+            handler.postDelayed(this, CarElsewhere.STEP_MS);
+        }
+    };
 
     private void showNowPlaying() {
         setNowPlaying(carplayConnected ? latestNowPlaying : null);
@@ -304,6 +340,8 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         @Override public void onLinkChanged(boolean connected) {
             if (!connected) {
                 carplayConnected = false;
+                handler.removeCallbacks(carElsewhereLook);
+                carElsewhere.reset();   // a later session starts its own wait
                 forgetNowPlaying();
                 setRoute(null);
                 right.setCarPlayStatus(RightPanelView.CARPLAY_NONE);
@@ -349,7 +387,13 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             // open (PAUSED) has ended the session until they close, so the button is plain then.
             boolean ready = state == CarPlayLink.STATE_STREAMING
                     || (state == CarPlayLink.STATE_CONNECTING && CarPlayStage.ready(stage));
-            if (ready != carplayConnected) { carplayConnected = ready; showNowPlaying(); }
+            if (ready != carplayConnected) {
+                carplayConnected = ready;
+                showNowPlaying();
+                handler.removeCallbacks(carElsewhereLook);
+                carElsewhere.reset();   // each session starts its own wait
+                if (ready && resumed) carElsewhereLook.run();   // stops itself once CarPlay is no longer connected
+            }
             right.card.carPlayChanged();    // the paused page's play button needs a streaming session
             left.card.carPlayChanged();
             right.setCarPlayStatus(ready ? RightPanelView.CARPLAY_CONNECTED
@@ -565,6 +609,11 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         firstStartQuestions();
         resumed = true;
         app.setDashResumed(true);
+        handler.removeCallbacks(carElsewhereLook);
+        // the car on the dash's Bluetooth now: noted even before a CarPlay session sees it
+        if (!app.prefs().getBoolean(CAR_BT_SEEN, false) && StartupVolume.carBluetoothAudio(this))
+            app.prefs().edit().putBoolean(CAR_BT_SEEN, true).apply();
+        if (carplayConnected) carElsewhereLook.run();   // the looks stop while the dash is behind another app
         boolean drive = driveCamera && !app.isDemo();
         driveCamera = false;
         carplayLink.retry();    // a bind refused at boot (power manager not ready yet) connects now
@@ -634,6 +683,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
 
     @Override protected void onPause() {
         resumed = false;
+        handler.removeCallbacks(carElsewhereLook);   // the wait carries on at resume: a camera or a dialog doesn't restart it
         app.setDashResumed(false);             // paused: feed updates must not reopen the camera; onResume reconciles
         cameraWasRunning = camera.isRunning();   // onSaveInstanceState runs after this (API 28+)
         camera.stop();               // never hold the camera while another app (or stock frontcam) is in front

@@ -30,10 +30,14 @@
     <!-- Only for Advanced → Updates (Updater): hands this project's own release APK to Android's
          installer, which asks before installing and only accepts the same app signed with the same key. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- Only for Unit setup's Bluetooth name (BluetoothName): reads the dash's Bluetooth name and renames
-         it between "A007" and "CarPlay". Never turns Bluetooth on or off, scans, pairs or connects. -->
+    <!-- Unit setup's Bluetooth name (BluetoothName): reads the dash's Bluetooth name and renames it
+         between "A007" and "CarPlay"; Phone notifications (PhoneAlerts, Bluetooth LE); and Keep Bluetooth
+         on while the car sleeps (BluetoothKeepOn), its one turn-on while the screen is off. Never turns
+         Bluetooth off, scans for, pairs or connects to the car. -->
     <uses-permission android:name="android.permission.BLUETOOTH" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
+    <!-- Keep Bluetooth on while the car sleeps (BluetoothKeepOn): a few seconds awake for its one try -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:name=".DashApp"

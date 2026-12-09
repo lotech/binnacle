@@ -130,19 +130,21 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
         startFeed();
         startCompass();
         StartupVolume.start(this, prefs);
+        BluetoothKeepOn.start(this, prefs);   // does nothing until the Unit tab switch is on
         AdbFirewall.apply(prefs);   // the unit's ADB off the Wi-Fi unless Network ADB is on
         AdbFirewall.watchScreen(this, prefs);
         stockCameraFallback();      // revoking the camera permission restarts the app, so this catches it
         updatePhoneAlerts();
         registerReceiver(new android.content.BroadcastReceiver() {
             // the car waking: catch a Home or permission change before the first Drive
-            @Override public void onReceive(android.content.Context c, android.content.Intent i) { stockCameraFallback(); }
+            @Override public void onReceive(android.content.Context c, android.content.Intent i) { stockCameraFallback(); updatePhoneAlerts(); }
         }, new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_ON));
         registerReceiver(new android.content.BroadcastReceiver() {
             // the car sleeping (screen off in Park): CarPlay auto-connect waits for someone at the car again.
             // Here, not in the dash screen, so it holds whether or not the dash exists then.
             @Override public void onReceive(android.content.Context c, android.content.Intent i) {
                 if (!car.moving() && car.speedKmh() < 1) { brakeWake.reset(); CarPlayAuto.carSleeps(); }
+                updatePhoneAlerts();   // phone notifications sleep with the screen
             }
         }, new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF));
         watchLogger();
@@ -166,6 +168,10 @@ public class DashApp extends Application implements Feed.Sink, SharedPreferences
     private void updatePhoneAlerts() {
         // with Binnacle's CarPlay only (the iPhone knows the dash from its pairing; the switch shows only then)
         boolean on = prefs.getBoolean(PhoneAlerts.KEY, PhoneAlerts.DEFAULT) && UnitSetup.installed(this, UnitSetup.XCERTPLAY);
+        // asleep while the car sleeps when Keep Bluetooth on is on: the radio then stays up all night, and the
+        // iPhone's LE link would wake the dash for each notification (before, the sleep turned it off)
+        android.os.PowerManager power = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        if (power != null && !power.isInteractive() && prefs.getBoolean(BluetoothKeepOn.KEY, BluetoothKeepOn.DEFAULT)) on = false;
         if (on && phoneAlerts == null) {
             phoneAlerts = new PhoneAlerts(this, phoneAlertSink);
             phoneAlerts.start();
