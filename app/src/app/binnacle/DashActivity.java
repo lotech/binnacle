@@ -693,7 +693,6 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
     /** The Wi-Fi icon's messages show beside it on the dash (owner, 8 Nov: a tap gave no sign it did anything). */
     private final WifiScans.Note netNote = new WifiScans.Note() {
         @Override public void show(String text, boolean busy) { right.netNote(text, busy); }
-        @Override public boolean onWifi() { return netMode == RightPanelView.NET_WIFI; }
     };
 
     @Override public void onNetIcon() {

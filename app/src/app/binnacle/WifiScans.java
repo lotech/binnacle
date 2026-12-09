@@ -44,6 +44,8 @@ final class WifiScans {
      * Wi-Fi joins), and the pause applies again from the next one. Main thread only.
      */
     private static boolean overridden;
+    /** CarPlay connecting, running or in its settings, as forCarPlay last heard. Main thread only. */
+    private static boolean carplayNow;
 
     private WifiScans() {}
 
@@ -59,6 +61,7 @@ final class WifiScans {
     static void forCarPlay(SharedPreferences prefs, boolean carplayRunning) {
         if (!supported()) return;
         boolean pause = prefs.getBoolean(KEY, DEFAULT);
+        carplayNow = carplayRunning;
         if (!carplayRunning) overridden = false;                    // that CarPlay session is over
         else if (overridden) pause = false;
         if (!pause && scansOn == null && wanted == null) return;   // never touched: leave Android's own state
@@ -99,8 +102,6 @@ final class WifiScans {
     interface Note {
         /** busy: still working, the note stays until home Wi-Fi joins (or a timeout). */
         void show(String text, boolean busy);
-        /** The dash is on home Wi-Fi now. */
-        boolean onWifi();
     }
 
     /**
@@ -126,9 +127,12 @@ final class WifiScans {
     }
 
     /** One more scan for a rejoin that hasn't joined yet (see RETRY_MS). Main thread. */
-    private static void retry(int attempt, Note note) {
-        // cancelled or replaced, already joined, or CarPlay has since paused scanning again
-        if (attempt != rejoinAttempt || note.onWifi() || !Boolean.TRUE.equals(wanted)) return;
+    private static void retry(Context context, SharedPreferences prefs, int attempt, Note note) {
+        // cancelled or replaced, already joined, or Wi-Fi switched off since: leave it
+        if (attempt != rejoinAttempt || onWifi(context) || !wifiEnabled(context)) return;
+        // CarPlay started since with scanning paused (and not overridden): no scan under it
+        if (carplayNow && !overridden && prefs.getBoolean(KEY, DEFAULT)) return;
+        note.show("Looking for home Wi-Fi…", true);    // the note's own wait starts again
         SHELL.execute(new Runnable() {
             @Override public void run() {
                 try {
@@ -140,6 +144,18 @@ final class WifiScans {
                 }
             }
         });
+    }
+
+    /** On a Wi-Fi network now, asked live (the dash's own record stops updating while it is in the background). */
+    private static boolean onWifi(Context context) {
+        android.net.ConnectivityManager cm = (android.net.ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+        android.net.NetworkInfo ni = cm != null ? cm.getActiveNetworkInfo() : null;
+        return ni != null && ni.isConnected() && ni.getType() == android.net.ConnectivityManager.TYPE_WIFI;
+    }
+
+    private static boolean wifiEnabled(Context context) {
+        android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) context.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+        return wm != null && wm.isWifiEnabled();
     }
 
     static void rejoin(Context context, SharedPreferences prefs, final boolean carplayRunning, final Note note) {
@@ -202,8 +218,9 @@ final class WifiScans {
                         if (done) scansOn = true; else wanted = scansOn;
                         if (attempt != rejoinAttempt) return;   // cancelled meanwhile: say nothing more
                         note.show(shown, done);   // done: stays until the dash is on Wi-Fi
+                        final Context app = context.getApplicationContext();
                         if (done && !skipped) MAIN.postDelayed(new Runnable() {
-                            @Override public void run() { retry(attempt, note); }
+                            @Override public void run() { retry(app, prefs, attempt, note); }
                         }, RETRY_MS);
                     }
                 });
