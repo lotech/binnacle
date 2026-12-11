@@ -183,6 +183,11 @@
 >   when CarPlay was shown after a hidden auto-connect)
 > - Dropping a closed controller sets a new connection stage first, as every other teardown does,
 >   so an embedding app never sees the old "active" stage after the session has gone
+> - A play key sent through the iAP2 media remote (Android's media session, e.g. the car's
+>   Bluetooth play) reaches the iPhone only while CarPlay is up and the screen is on (pause, next
+>   and previous as before): on 11 Dec 2026 a play key sent over the Bluetooth-only
+>   link, after CarPlay had ended and as the car went to sleep, started music on the iPhone's
+>   own speaker in the owner's pocket
 
 ## Features
 
