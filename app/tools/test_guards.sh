@@ -190,6 +190,7 @@ edit "BluetoothKeepOn: no limit on tries"     BluetoothKeepOn.java 's|TRIES = 3;
 edit "BluetoothKeepOn: on by default"         BluetoothKeepOn.java 's|DEFAULT = false;|DEFAULT = true;|' any
 edit "BluetoothKeepOn: a second enable"       BluetoothKeepOn.java 's|                turnOn(context, prefs, power, tries);|                BluetoothAdapter.getDefaultAdapter().enable();|'
 edit "BluetoothKeepOn: lists paired devices"  BluetoothKeepOn.java 's|        tries\[0\]++;|        tries[0] += a.getBondedDevices().size();|'
+edit "BluetoothKeepOn: traces a device"        BluetoothKeepOn.java 's|trace(context, "bt on");|trace(context, "bt on " + i.getParcelableExtra(android.bluetooth.BluetoothDevice.EXTRA_DEVICE));|' any
 fake_nested() {
     local d; d=$(copy_app)
     printf 'package app.binnacle;\nfinal class LocalShell$X { static void go() throws Exception { new java.net.Socket("127.0.0.1", 5555).close(); } }\n' > "$d/src/app/binnacle/Evil.java"

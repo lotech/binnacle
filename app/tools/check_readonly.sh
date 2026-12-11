@@ -350,6 +350,9 @@ grep -nE 'System\.(out|err)|printStackTrace' "$P" && bad "PhoneAlerts logs only 
     || bad "BluetoothKeepOn: one enable(), only with the switch on, the screen off and fewer than 3 tries"
 grep -nE '\.(disable|setName|createBond|removeBond|startDiscovery|cancelDiscovery|setScanMode|getProfileProxy|listenUsing[A-Za-z]*|getRemoteDevice|getBondedDevices|getBluetoothLe[A-Za-z]*|startLeScan|connectGatt|factoryReset)\(' "$K" \
     && bad "BluetoothKeepOn may only turn Bluetooth on (above)"
+# its trace (owner OK 11 Dec) keeps states and its own steps only: never a device, a name or an address
+grep -nE 'BluetoothDevice|EXTRA_DEVICE|getAddress|getName|getParcelableExtra' "$K" \
+    && bad "BluetoothKeepOn never names a device (its trace keeps no names or addresses)"
 
 [ $fail -eq 0 ] && echo "check_readonly: OK (receive-only: IMcuService register/unregister only)"
 exit $fail

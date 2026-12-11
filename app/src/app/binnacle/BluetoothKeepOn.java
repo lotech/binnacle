@@ -41,6 +41,78 @@ final class BluetoothKeepOn {
 
     private static final String TAG = "binnacle";
 
+    /**
+     * What it saw and did, kept in its own small preferences file (owner OK 11 Dec: on 11 Dec it
+     * never turned Bluetooth back on during a 30-minute stop, and the dash's 64 KiB log had lost
+     * why by the time the car was home). Only Bluetooth/screen/airplane states and its own steps:
+     * no device names or addresses. Only while the switch is on. The last TRACE_LINES lines; read with
+     * `su 0 cat /data/data/<package>/shared_prefs/keep_bluetooth_trace.xml`.
+     * Each line has the wall clock (it jumps at wake on this unit) and both Android clocks:
+     * uptime stops while the unit is suspended, elapsed does not, so a gap between them is a sleep.
+     */
+    static final String TRACE_PREFS = "keep_bluetooth_trace";
+    private static final String TRACE_KEY = "trace";
+    static final int TRACE_LINES = 80;
+
+    /** Writes the trace off the main thread, in order, so a slow flash never delays a try. */
+    private static final java.util.concurrent.ExecutorService TRACE =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    static void trace(Context context, String what) {
+        final Context app = context.getApplicationContext();
+        // only with the switch on: with it off, what is kept goes (so switching it off clears it)
+        if (!android.preference.PreferenceManager.getDefaultSharedPreferences(app).getBoolean(KEY, DEFAULT)) {
+            clearTrace(app);
+            return;
+        }
+        // stamped now, written later
+        final String line = new java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US).format(new java.util.Date())
+                + " e=" + SystemClock.elapsedRealtime() / 1000 + " u=" + SystemClock.uptimeMillis() / 1000 + " " + what;
+        TRACE.execute(new Runnable() {
+            @Override public void run() {
+                SharedPreferences p = app.getSharedPreferences(TRACE_PREFS, Context.MODE_PRIVATE);
+                String old = p.getString(TRACE_KEY, "");
+                String[] lines = old.isEmpty() ? new String[0] : old.split("\n");
+                StringBuilder b = new StringBuilder();
+                for (int i = Math.max(0, lines.length - (TRACE_LINES - 1)); i < lines.length; i++) b.append(lines[i]).append('\n');
+                b.append(line);
+                p.edit().putString(TRACE_KEY, b.toString()).commit();   // on disk before the unit may suspend
+            }
+        });
+    }
+
+    /** Empties the trace (switch off, or Reset in Advanced). */
+    static void clearTrace(Context context) {
+        final Context app = context.getApplicationContext();
+        TRACE.execute(new Runnable() {
+            @Override public void run() {
+                SharedPreferences p = app.getSharedPreferences(TRACE_PREFS, Context.MODE_PRIVATE);
+                if (p.contains(TRACE_KEY)) p.edit().clear().commit();
+            }
+        });
+    }
+
+    /** Android's adapter state in words. */
+    private static String words(int state) {
+        switch (state) {
+            case BluetoothAdapter.STATE_OFF: return "off";
+            case BluetoothAdapter.STATE_ON: return "on";
+            case 11: return "turning-on";    // BluetoothAdapter.STATE_TURNING_ON (pinned constants only)
+            case 13: return "turning-off";   // BluetoothAdapter.STATE_TURNING_OFF
+            default: return String.valueOf(state);
+        }
+    }
+
+    /** One line of the state a try sees, for the trace. */
+    private static String state(Context context, SharedPreferences prefs, PowerManager power, int[] tries) {
+        BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
+        return "switch=" + prefs.getBoolean(KEY, DEFAULT)
+                + " screen=" + (power == null ? "?" : power.isInteractive() ? "on" : "off")
+                + " carplay=" + UnitSetup.installed(context, UnitSetup.XCERTPLAY)
+                + " bt=" + (a == null ? "none" : words(a.getState()))
+                + " tries=" + tries[0] + "/" + TRIES;
+    }
+
     /** The one place Bluetooth is turned on: only with the switch on, the screen off and tries left. */
     private static void turnOn(Context context, SharedPreferences prefs, PowerManager power, int[] tries) {
         if (!prefs.getBoolean(KEY, DEFAULT)) return;
@@ -53,6 +125,7 @@ final class BluetoothKeepOn {
         boolean asked = a.enable();
         tries[1] = asked ? 1 : 0;   // accepted: the stack is turning on, so no second try for this off
         Log.i(TAG, "keep Bluetooth on: turned back on while the car sleeps (" + tries[0] + " of " + TRIES + (asked ? ")" : ", refused)"));
+        trace(context, "enable() " + (asked ? "accepted" : "refused") + " (" + tries[0] + " of " + TRIES + ")");
     }
 
     /**
@@ -79,7 +152,9 @@ final class BluetoothKeepOn {
         final long[] offAt = {-1};
         final Runnable turnOn = new Runnable() {
             @Override public void run() {
+                boolean held = awake != null && awake.isHeld();
                 turnOn(context, prefs, power, tries);
+                trace(context, "tried: " + state(context, prefs, power, tries) + " awake=" + held);
                 // refused (or not tried yet): look again while tries are left (no second off would come)
                 BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
                 if (a != null && a.getState() == BluetoothAdapter.STATE_OFF && tries[1] == 0 && tries[0] < TRIES
@@ -87,6 +162,7 @@ final class BluetoothKeepOn {
                         && UnitSetup.installed(context, UnitSetup.XCERTPLAY)) {
                     if (awake != null) awake.acquire(AFTER_MS + 5_000);
                     main.postDelayed(this, AFTER_MS);
+                    trace(context, "still off: next try in " + AFTER_MS / 1000 + " s");
                     return;
                 }
                 if (awake != null && awake.isHeld()) awake.release();
@@ -94,12 +170,13 @@ final class BluetoothKeepOn {
         };
         final Runnable arm = new Runnable() {
             @Override public void run() {
-                if (!prefs.getBoolean(KEY, DEFAULT) || tries[0] >= TRIES) return;
-                if (power == null || power.isInteractive()) return;   // the screen-off below arms it then
+                if (!prefs.getBoolean(KEY, DEFAULT) || tries[0] >= TRIES) { trace(context, "not armed: tries used up (" + tries[0] + "/" + TRIES + ")"); return; }
+                if (power == null || power.isInteractive()) { trace(context, "not armed yet: screen on"); return; }   // the screen-off below arms it then
                 main.removeCallbacks(turnOn);
                 tries[1] = 0;
                 if (awake != null) awake.acquire(AFTER_MS + 5_000);   // released after the try, or times out
                 main.postDelayed(turnOn, AFTER_MS);
+                trace(context, "armed: try in " + AFTER_MS / 1000 + " s, awake=" + (awake != null && awake.isHeld()));
             }
         };
         IntentFilter filter = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
@@ -111,6 +188,7 @@ final class BluetoothKeepOn {
                 long now = SystemClock.elapsedRealtime();
                 String action = i.getAction();
                 if (Intent.ACTION_SCREEN_ON.equals(action)) {
+                    trace(context, "screen on: " + state(context, prefs, power, tries));
                     tries[0] = 0;
                     sleepOff[0] = false;
                     main.removeCallbacks(turnOn);
@@ -119,24 +197,41 @@ final class BluetoothKeepOn {
                 }
                 if (Intent.ACTION_AIRPLANE_MODE_CHANGED.equals(action)) {
                     airplaneOn[0] = i.getBooleanExtra("state", false) ? now : -1;
+                    trace(context, "airplane " + (airplaneOn[0] >= 0 ? "on" : "off"));
                     return;
                 }
                 if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+                    trace(context, "screen off: bt off with sleep=" + sleepOff[0]
+                            + (offAt[0] < 0 ? "" : ", " + (now - offAt[0]) / 1000 + " s after bt off"));
                     // Bluetooth went off with the sleep just before the screen (a minute at most: an
                     // airplane mode turned on by hand long before is not the car sleeping)
                     if (sleepOff[0] && now - offAt[0] <= SCREEN_AFTER_MS) arm.run();
                     return;
                 }
                 int state = i.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1);
-                if (state == BluetoothAdapter.STATE_ON) { sleepOff[0] = false; return; }
+                if (state == BluetoothAdapter.STATE_ON) { sleepOff[0] = false; trace(context, "bt on"); return; }
                 if (state != BluetoothAdapter.STATE_OFF) return;
                 offAt[0] = now;
                 // the car going to sleep: airplane mode just went on, or the screen is already off
                 // (nobody can turn Bluetooth off by hand then)
                 boolean screenOff = power != null && !power.isInteractive();
                 sleepOff[0] = screenOff || (airplaneOn[0] >= 0 && now - airplaneOn[0] <= WITH_SLEEP_MS);
+                trace(context, "bt off: screen " + (screenOff ? "off" : "on")
+                        + (airplaneOn[0] < 0 ? ", airplane off" : ", airplane on " + (now - airplaneOn[0]) / 1000 + " s ago")
+                        + ", with sleep=" + sleepOff[0]);
                 if (sleepOff[0]) arm.run();
             }
         }, filter, null, main);
+        // switched off: the trace goes at once (not only at the next Bluetooth or screen change)
+        switchWatch = new SharedPreferences.OnSharedPreferenceChangeListener() {
+            @Override public void onSharedPreferenceChanged(SharedPreferences p, String key) {
+                if (KEY.equals(key) && !p.getBoolean(KEY, DEFAULT)) clearTrace(context);
+            }
+        };
+        prefs.registerOnSharedPreferenceChangeListener(switchWatch);
+        trace(context, "started: " + state(context, prefs, power, tries));
     }
+
+    /** Held here: preferences keep only a weak reference to their listeners. */
+    private static SharedPreferences.OnSharedPreferenceChangeListener switchWatch;
 }

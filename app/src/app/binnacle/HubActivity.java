@@ -910,6 +910,7 @@ public class HubActivity extends Activity {
 
     private void clearAndRestart() {
         prefs.edit().clear().commit();
+        BluetoothKeepOn.clearTrace(this);
         Intent dash = getPackageManager().getLaunchIntentForPackage(getPackageName());
         if (dash != null) startActivity(dash.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
         System.exit(0);   // the activity start brings the process back with fresh settings
