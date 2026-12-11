@@ -19,6 +19,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.util.Log
 import com.shilapi.xcertplay.airplay.AirPlayConfig
 import com.shilapi.xcertplay.airplay.AirPlayContact
@@ -673,13 +674,28 @@ class CarPlayController(
         debugLog("carplay calls: ${if (sent) "sent" else "could not send"} $what to the phone")
     }
 
+    /** [MediaPlayGate] with the current CarPlay and screen state (an unknown screen counts as off). */
+    private fun mediaRemoteAllows(command: Iap2MediaRemoteCommand): Boolean {
+        val carPlayUp = activeSession != null
+        val screenOn = appContext.getSystemService(PowerManager::class.java)?.isInteractive == true
+        if (MediaPlayGate.allows(command, carPlayUp, screenOn)) return true
+        debugLog(
+            "media remote: play not sent to the phone (CarPlay ${if (carPlayUp) "up" else "not up"}, " +
+                "screen ${if (screenOn) "on" else "off"})",
+        )
+        return false
+    }
+
     private fun sendMediaRemoteCommand(command: Iap2MediaRemoteCommand): Boolean {
         if (closed) return false
+        if (!mediaRemoteAllows(command)) return false
         val session = activeMediaRemoteSession ?: return false
         if (session.isClosed) return false
         return try {
             touchExecutor.execute {
                 if (closed || activeMediaRemoteSession !== session || session.isClosed) return@execute
+                // again here: CarPlay may have ended or the screen gone off while this waited
+                if (!mediaRemoteAllows(command)) return@execute
                 try {
                     session.send(Iap2HidMessages.mediaReport(command), MEDIA_REMOTE_SEND_TIMEOUT_MILLIS)
                     // Consumer Control buttons are momentary: hold the press long enough for the
