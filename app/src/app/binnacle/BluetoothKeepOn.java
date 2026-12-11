@@ -23,9 +23,11 @@ import android.util.Log;
  * Only Android's own turn-Bluetooth-on call, the same one the car service makes at wake: never
  * turns Bluetooth off, restarts it, pairs, unpairs or connects; leaves airplane mode, Wi-Fi and the
  * stock Bluetooth module alone; nothing reaches the car or the MCU. Only for an off that comes
- * with the car's sleep (within WITH_SLEEP_MS of airplane mode going on, or with the screen
- * already off), and the try only once the screen is off; an off by hand is left alone. Only with
- * Binnacle's CarPlay installed. Off by default; the Unit tab's
+ * with the car's sleep: within WITH_SLEEP_MS of airplane mode going on, with the screen already
+ * off, or with the screen going off within SCREEN_AFTER_MS while Bluetooth is still off (on this
+ * unit the screen goes off with the car's sleep). The try comes only once the screen is off. An off
+ * by hand is left alone, unless the screen goes off within SCREEN_AFTER_MS of it (owner's choice,
+ * 12 Dec). Only with Binnacle's CarPlay installed. Off by default; the Unit tab's
  * switch turns it off again; listed in docs/UNIT-CHANGES.md. The third Bluetooth exception after
  * BluetoothName and PhoneAlerts, pinned in both guards (test_guards.sh has cases).
  */
@@ -201,6 +203,15 @@ final class BluetoothKeepOn {
                     return;
                 }
                 if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+                    // an off seen with the screen on, still off as the screen goes within the minute:
+                    // the car going to sleep (owner, 12 Dec). The car service turns airplane mode on
+                    // with that off, but its broadcast can come late or not at all (12 Dec trace: no
+                    // "airplane on" before or after), and only the car service turns this screen off
+                    BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
+                    if (!sleepOff[0] && offAt[0] >= 0 && now - offAt[0] <= SCREEN_AFTER_MS
+                            && a != null && a.getState() == BluetoothAdapter.STATE_OFF) {
+                        sleepOff[0] = true;
+                    }
                     trace(context, "screen off: bt off with sleep=" + sleepOff[0]
                             + (offAt[0] < 0 ? "" : ", " + (now - offAt[0]) / 1000 + " s after bt off"));
                     // Bluetooth went off with the sleep just before the screen (a minute at most: an
