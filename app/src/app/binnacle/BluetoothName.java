@@ -58,7 +58,7 @@ final class BluetoothName {
         if (!to.equals(a.getName())) throw new IllegalStateException("Android kept the old name");
     }
 
-    /** How long Pair with car asks Android to keep the dash visible, in seconds. */
+    /** How long Repair Bluetooth to car asks Android to keep the dash visible, in seconds. */
     static final int PAIR_SECONDS = 120;
 
     /**
@@ -66,7 +66,7 @@ final class BluetoothName {
      * pairing with the car should start in Binnacle). Android asks the user first; nothing is set
      * here. Null while Android Bluetooth is off: the request would turn it on, and the dash's
      * Bluetooth is only turned on by Unit setup's Android Bluetooth change. Opened from the Unit
-     * tab's Pair with car (HubActivity, through Launch.start).
+     * tab's Repair Bluetooth to car (HubActivity, through Launch.start).
      */
     static android.content.Intent pairIntent() {
         if (current() == null) return null;
