@@ -329,7 +329,7 @@ public class HubActivity extends Activity {
                     // also while it is on without Binnacle's CarPlay, so it can always be turned off here
                     stack(UnitSetup.installed(this, UnitSetup.XCERTPLAY) ? pairCarCard() : null,
                             UnitSetup.installed(this, UnitSetup.XCERTPLAY) || prefs.getBoolean(BluetoothKeepOn.KEY, BluetoothKeepOn.DEFAULT)
-                                    ? switchCard("Keep Bluetooth on while the car sleeps", "So the car finds the dash first", BluetoothKeepOn.KEY, BluetoothKeepOn.DEFAULT) : null,
+                                    ? switchCard("Keep Bluetooth on while the car sleeps", "Faster reconnect, so the car picks CarPlay first", BluetoothKeepOn.KEY, BluetoothKeepOn.DEFAULT) : null,
                             thisUnitCard(), networkAdbCard()))); break;
             // two independent columns: in a two-column grid each row is as tall as its taller cell,
             // which left a gap under the short cards (owner, 8 Nov); developer switches at the bottom
