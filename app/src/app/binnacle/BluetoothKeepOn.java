@@ -222,6 +222,16 @@ final class BluetoothKeepOn {
                 if (sleepOff[0]) arm.run();
             }
         }, filter, null, main);
+        // switched off: the trace goes at once (not only at the next Bluetooth or screen change)
+        switchWatch = new SharedPreferences.OnSharedPreferenceChangeListener() {
+            @Override public void onSharedPreferenceChanged(SharedPreferences p, String key) {
+                if (KEY.equals(key) && !p.getBoolean(KEY, DEFAULT)) clearTrace(context);
+            }
+        };
+        prefs.registerOnSharedPreferenceChangeListener(switchWatch);
         trace(context, "started: " + state(context, prefs, power, tries));
     }
+
+    /** Held here: preferences keep only a weak reference to their listeners. */
+    private static SharedPreferences.OnSharedPreferenceChangeListener switchWatch;
 }
