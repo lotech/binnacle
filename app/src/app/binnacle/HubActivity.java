@@ -324,8 +324,8 @@ public class HubActivity extends Activity {
             // this one tab shows everything setup changed and which unit and software it is
             case UNIT_TAB: content.addView(cards(
                     stack(unitSetupCard()),
-                    // Pair with car top right, not under the long Unit setup list (owner, 3 Dec)
-                    // under Pair with car, with the other car Bluetooth card (BluetoothKeepOn, owner OK 9 Dec)
+                    // Repair Bluetooth to car (was Pair with car) top right, not under the long Unit setup list (owner, 3 Dec)
+                    // under it, with the other car Bluetooth card (BluetoothKeepOn, owner OK 9 Dec)
                     // also while it is on without Binnacle's CarPlay, so it can always be turned off here
                     stack(UnitSetup.installed(this, UnitSetup.XCERTPLAY) ? pairCarCard() : null,
                             UnitSetup.installed(this, UnitSetup.XCERTPLAY) || prefs.getBoolean(BluetoothKeepOn.KEY, BluetoothKeepOn.DEFAULT)
@@ -1303,7 +1303,7 @@ public class HubActivity extends Activity {
      * dash's Android Bluetooth) is the one the car should pair with.
      */
     private View pairCarCard() {
-        LinearLayout card = card("Pair with car", "Then add CarPlay (or A007) in the car's Bluetooth list");
+        LinearLayout card = card("Repair Bluetooth to car", null);   // title only (owner, 11 Dec)
         TextView b = chip("Pair");
         b.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {

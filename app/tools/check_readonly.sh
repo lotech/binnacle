@@ -302,7 +302,7 @@ grep -qxF '    static final String FACTORY = "A007";' "$B" && grep -qxF '    sta
     && grep -qxF '        if (!FACTORY.equals(now) && !NAME.equals(now)) throw new IllegalStateException("Bluetooth has another name");' "$B" \
     && [ "$(grep -cE '(^|[^A-Za-z0-9_.])(to|now|FACTORY|NAME) *[-+]?= ' "$B")" = 4 ] \
     || bad "BluetoothName may only rename between FACTORY and NAME, and only from one of them"
-# Pair with car: only Android's own make-visible prompt, for 120 s, only while Android Bluetooth is on
+# Repair Bluetooth to car: only Android's own make-visible prompt, for 120 s, only while Android Bluetooth is on
 grep -qxF '    static final int PAIR_SECONDS = 120;' "$B" \
     && grep -qxF '        if (current() == null) return null;' "$B" \
     && grep -qxF '        return new android.content.Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)' "$B" \
