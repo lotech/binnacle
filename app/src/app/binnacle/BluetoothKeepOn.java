@@ -17,8 +17,9 @@ import android.util.Log;
  * car service turns airplane mode on and the dash's Android Bluetooth off, and only turns it back
  * on once the car wakes. A Tesla that woke first then took the owner's iPhone, its second device,
  * and kept it (car, 9 Dec: CarPlay music and a call went the wrong way). With this switch on, when
- * Android Bluetooth goes off while the screen is off, the dash turns it back on AFTER_MS later, at
- * most TRIES times per sleep, so it is there when the car looks for it.
+ * Android Bluetooth goes off with the car's sleep, the dash turns it back on as the screen goes off
+ * (again AFTER_MS later if it is off again), at most TRIES times per sleep, so it is there when the
+ * car looks for it.
  *
  * Only Android's own turn-Bluetooth-on call, the same one the car service makes at wake: never
  * turns Bluetooth off, restarts it, pairs, unpairs or connects; leaves airplane mode, Wi-Fi and the
@@ -36,7 +37,7 @@ final class BluetoothKeepOn {
 
     static final String KEY = "bt_keep_on";
     static final boolean DEFAULT = false;
-    /** Wait after Bluetooth goes off: the car service turns it off as part of a longer sleep step. */
+    /** Wait before another try when Bluetooth is off again after one (the first try is at once). */
     static final long AFTER_MS = 5_000;
     /** Tries per sleep (reset at screen-on): never a fight with something that keeps turning it off. */
     static final int TRIES = 3;
@@ -145,8 +146,9 @@ final class BluetoothKeepOn {
     static void start(final Context context, final SharedPreferences prefs) {
         final Handler main = new Handler(Looper.getMainLooper());
         final PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
-        // held from the arm until the try: with the screen off the unit may suspend, and the
-        // delayed try would then wait for the wake (when the car service turns Bluetooth on anyway)
+        // held from the arm until Bluetooth is on (or the hold times out): with the screen off the
+        // unit may suspend, and a try or a half-done turn-on would then wait for the wake (when the
+        // car service turns Bluetooth on anyway). On 12 Dec the unit slept within a second anyway.
         final PowerManager.WakeLock awake = power == null ? null
                 : power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "binnacle:keep-bluetooth-on");
         if (awake != null) awake.setReferenceCounted(false);   // one hold, however often it is armed
@@ -159,9 +161,11 @@ final class BluetoothKeepOn {
                 boolean held = awake != null && awake.isHeld();
                 turnOn(context, prefs, power, tries);
                 trace(context, "tried: " + state(context, prefs, power, tries) + " awake=" + held);
-                // refused (or not tried yet): look again while tries are left (no second off would come)
+                // refused (or not tried yet, still turning off): look again while tries are left
+                // (no second off would come)
                 BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
-                if (a != null && a.getState() == BluetoothAdapter.STATE_OFF && tries[1] == 0 && tries[0] < TRIES
+                int s = a == null ? -1 : a.getState();
+                if ((s == BluetoothAdapter.STATE_OFF || s == BluetoothAdapter.STATE_TURNING_OFF) && tries[1] == 0 && tries[0] < TRIES
                         && power != null && !power.isInteractive() && prefs.getBoolean(KEY, DEFAULT)
                         && UnitSetup.installed(context, UnitSetup.XCERTPLAY)) {
                     if (awake != null) awake.acquire(AFTER_MS + 5_000);
@@ -169,7 +173,8 @@ final class BluetoothKeepOn {
                     trace(context, "still off: next try in " + AFTER_MS / 1000 + " s");
                     return;
                 }
-                if (awake != null && awake.isHeld()) awake.release();
+                // accepted: the hold stays until "bt on" below (or its timeout), so the turn-on can finish
+                if (tries[1] == 0 && awake != null && awake.isHeld()) awake.release();
             }
         };
         final Runnable arm = new Runnable() {
@@ -178,9 +183,16 @@ final class BluetoothKeepOn {
                 if (power == null || power.isInteractive()) { trace(context, "not armed yet: screen on"); return; }   // the screen-off below arms it then
                 main.removeCallbacks(turnOn);
                 tries[1] = 0;
-                if (awake != null) awake.acquire(AFTER_MS + 5_000);   // released after the try, or times out
-                main.postDelayed(turnOn, AFTER_MS);
-                trace(context, "armed: try in " + AFTER_MS / 1000 + " s, awake=" + (awake != null && awake.isHeld()));
+                if (awake != null) awake.acquire(AFTER_MS + 5_000);   // released once on, or times out
+                // the first try of a sleep at once (owner OK 12 Dec): the unit sleeps within about a
+                // second of the screen going off, wake lock or not (12 Dec 17:22 trace: armed, then no
+                // try until the wake); Bluetooth is already off by then (the car service turns it off
+                // before the screen). An off after a try waits AFTER_MS, so the car service's sleep
+                // step can finish rather than three tries going in a second.
+                long wait = tries[0] == 0 ? 0 : AFTER_MS;
+                main.postDelayed(turnOn, wait);
+                trace(context, "armed: try " + (wait == 0 ? "now" : "in " + wait / 1000 + " s")
+                        + ", awake=" + (awake != null && awake.isHeld()));
             }
         };
         IntentFilter filter = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
@@ -222,7 +234,13 @@ final class BluetoothKeepOn {
                     return;
                 }
                 int state = i.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1);
-                if (state == BluetoothAdapter.STATE_ON) { sleepOff[0] = false; offAt[0] = -1; trace(context, "bt on"); return; }
+                if (state == BluetoothAdapter.STATE_ON) {
+                    sleepOff[0] = false;
+                    offAt[0] = -1;
+                    if (awake != null && awake.isHeld()) awake.release();   // the try's turn-on finished
+                    trace(context, "bt on");
+                    return;
+                }
                 if (state != BluetoothAdapter.STATE_OFF) return;
                 offAt[0] = now;
                 // the car going to sleep: airplane mode just went on, or the screen is already off
