@@ -700,6 +700,8 @@ final class SwipeCard {
      * Navigation (Apple Maps over CarPlay, owner 4 Dec): the next turn as the next-turn card has it
      * (the arrow beside a large "300 m" over "Turn left", "Main St" below), then "Arrive 14:32"
      * and "12 km · 18 min". With no turn yet, the distance left and where it goes take its place.
+     * On arrival, for Route.ARRIVED_HOLD_MS: the arrive pin, a large "Arrived", where it went, and
+     * the time it got there.
      */
     private void drawNavigation(Canvas c) {
         Route rt = route;
@@ -717,7 +719,10 @@ final class SwipeCard {
 
         // beside the arrow: the distance (digits large, units smaller), then the move
         String num, units;
-        if (t != null) {
+        if (rt.arrived) {
+            num = Route.Turn.ARRIVED;           // in the distance's place; where it went beside it below
+            units = "";
+        } else if (t != null) {
             num = t.distance;                   // never a bare unit when the iPhone sent no number
             units = t.distance.isEmpty() ? "" : t.units;
         } else {
@@ -770,14 +775,15 @@ final class SwipeCard {
         line.setColor(Style.LINE);
         c.drawRect(X0 + 28, NAV_RULE_Y - 0.75f, X1 - 28, NAV_RULE_Y + 0.75f, line);
         long eta = rt.arriveMs;
-        String left = t != null ? km : "";
+        String left = t != null && !rt.arrived ? km : "";
         String time = Route.timeLeftText(rt.remainingS);
         if (!time.isEmpty()) left = left.isEmpty() ? time : left + " · " + time;
         float leftY = NAV_LEFT_Y;
         if (eta > 0) {
             navEta.setTime(eta);
             if (timeFormat == null) timeFormat = android.text.format.DateFormat.getTimeFormat(host.getContext());
-            String arrive = "Arrive " + timeFormat.format(navEta);
+            // on arrival, just the time it got there under the rule
+            String arrive = (rt.arrived ? "" : "Arrive ") + timeFormat.format(navEta);
             Style.size(navArrive, 22);
             navArrive.setColor(Style.FG);
             c.drawText(ellipsize(arrive, navArrive, textW), cx, NAV_ARRIVE_Y, navArrive);

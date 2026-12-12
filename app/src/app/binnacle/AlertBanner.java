@@ -89,7 +89,7 @@ final class AlertBanner extends View {
     }
 
     private static boolean same(Route.Turn a, Route.Turn b) {
-        return a.type == b.type && a.distance.equals(b.distance) && a.units.equals(b.units)
+        return a.type == b.type && a.arrived == b.arrived && a.distance.equals(b.distance) && a.units.equals(b.units)
                 && a.text.equals(b.text) && a.road.equals(b.road);
     }
 
@@ -193,8 +193,17 @@ final class AlertBanner extends View {
         c.restore();
         // the digits' tops and bottoms line up with the arrow's (it is about 54 tall here)
         float base = box.centerY() + 26, x = box.left + 100;
-        String num = t.distance.isEmpty() ? t.distanceLine() : t.distance;
-        num = TextUtils.ellipsize(num, big, cw * 0.4f, TextUtils.TruncateAt.END).toString();
+        String num;
+        if (t.arrived) {
+            // "Arrived" in the distance's place, a little smaller so where it went fits beside it
+            num = Route.Turn.ARRIVED;
+            Style.size(big, 56);
+            Style.fit(big, num, cw * 0.45f);
+            base = box.centerY() + 20;
+        } else {
+            num = t.distance.isEmpty() ? t.distanceLine() : t.distance;
+            num = TextUtils.ellipsize(num, big, cw * 0.4f, TextUtils.TruncateAt.END).toString();
+        }
         c.drawText(num, x, base, big);
         x += big.measureText(num) + 6;
         if (!t.distance.isEmpty() && !t.units.isEmpty()) {
@@ -203,7 +212,7 @@ final class AlertBanner extends View {
         }
         x += 20;
         float textW = box.right - 20 - x;
-        if (textW > 40) {
+        if (textW > 40 && !t.action().isEmpty()) {
             String place = t.place();
             float moveY = place.isEmpty() ? box.centerY() + 9 : box.top + 39;
             c.drawText(fit(t.action(), head, 26, 21, textW), x, moveY, head);

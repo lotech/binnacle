@@ -192,6 +192,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         destroying = true;      // the unbind below is not xcertplay going away
         handler.removeCallbacks(carplayLost);
         handler.removeCallbacks(carElsewhereLook);
+        handler.removeCallbacks(arrivalEnd);
         carplayAuto.release();
         try { unregisterReceiver(screenOff); } catch (RuntimeException ignored) { }
         // closed for good (not recreated): nothing will hear CarPlay end, so scanning goes back on now
@@ -286,11 +287,30 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
 
     /** The route for the battery line, both cards' Navigation page and the next-turn card (null: none). */
     private void setRoute(Route route) {
+        handler.removeCallbacks(arrivalEnd);
         latestRoute = route;
-        right.setRoute(route);
+        right.setRoute(route != null && route.arrived ? null : route);   // the battery line goes back at once
         right.card.setRoute(route);
         left.card.setRoute(route);
         refreshTurn();
+    }
+
+    /** "Arrived" has been up its ARRIVED_HOLD_MS: the cards go back to what they showed before the route. */
+    private final Runnable arrivalEnd = new Runnable() {
+        @Override public void run() {
+            if (latestRoute != null && latestRoute.arrived) setRoute(null);
+        }
+    };
+
+    /**
+     * A route message from CarPlay. An arrival keeps the route's cards up as "Arrived" for
+     * ARRIVED_HOLD_MS (owner, 12 Dec), and the "no route" that follows doesn't cut it short.
+     */
+    private void carPlayRoute(Route route, boolean arrived) {
+        Route next = Route.next(latestRoute, route, arrived, System.currentTimeMillis());
+        if (next == latestRoute) return;
+        setRoute(next);
+        if (next != null && next.arrived) handler.postDelayed(arrivalEnd, Route.ARRIVED_HOLD_MS);
     }
 
     /**
@@ -374,8 +394,8 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             latestNowPlaying = now;
             showNowPlaying();
         }
-        @Override public void onRoute(Route route) {
-            setRoute(route);
+        @Override public void onRoute(Route route, boolean arrived) {
+            carPlayRoute(route, arrived);
         }
         @Override public void onPicture() {
             carplay.pictureShown();

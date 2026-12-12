@@ -556,7 +556,8 @@ class CarPlayController(
                 // 0x5201 the route, 0x5202 a maneuver on it (for the next turn)
                 val next = route.update(frame)
                 logRouteState(next)
-                publishRoute(next, hold = !route.arrived)
+                val arrived = route.arrived
+                publishRoute(next, hold = !arrived, arrived = arrived)
             } catch (error: RuntimeException) {
                 debugLog("Could not read the iAP2 route", error)
             }
@@ -588,9 +589,11 @@ class CarPlayController(
      * ([hold]), the last route stays for [ROUTE_GAP_HOLD_MS] first: Apple Maps sends "no route"
      * and "loading" for about half a second while it reroutes (car test, 30 Nov), and the dash
      * would flash its range line. A route that comes back in time cancels the clear. Ending the
-     * route in Maps also waits the 3 s: "no route" alone can't tell the two apart.
+     * route in Maps also waits the 3 s: "no route" alone can't tell the two apart. An arrival
+     * goes at once, marked, so the dash can say so (Apple Maps sends "arrived" about 15 s before
+     * "no route", drive logs 30 Nov, 5 and 11 Dec).
      */
-    private fun publishRoute(next: Iap2Route?, hold: Boolean) {
+    private fun publishRoute(next: Iap2Route?, hold: Boolean, arrived: Boolean = false) {
         synchronized(routeLock) {
             if (next == null && hold && (routeHolding || CarPlayRouteFeed.hasRoute)) {
                 if (routeHolding) return
@@ -608,7 +611,7 @@ class CarPlayController(
             }
             routeHolding = false
             routeHoldGeneration += 1
-            CarPlayRouteFeed.publish(next)
+            CarPlayRouteFeed.publish(next, arrivedNow = arrived)
         }
     }
 

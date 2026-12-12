@@ -40,8 +40,11 @@ final class CarPlayLink implements ServiceConnection {
         void onVideoLayout(int[] video);
         /** What the iPhone is playing, or null for nothing (also when the link is lost). */
         void onNowPlaying(NowPlaying now);
-        /** The route the iPhone is guiding to, or null for none (xcertplay API 3; issue #180). */
-        void onRoute(Route route);
+        /**
+         * The route the iPhone is guiding to, or null for none (xcertplay API 3; issue #180);
+         * [arrived] on a null that ended it at its destination.
+         */
+        void onRoute(Route route, boolean arrived);
         /** CarPlay's picture is drawn on the surface attached last (xcertplay API 6). */
         void onPicture();
     }
@@ -103,10 +106,12 @@ final class CarPlayLink implements ServiceConnection {
                 } else if (m.what == MSG_ROUTE) {
                     android.os.Bundle d = m.peekData();
                     long metres = d != null ? d.getLong("distance", -1) : -1;
+                    // arg1 0 = none; "arrived" when it ended at its destination (CarPlay 1.4.29 on)
                     listener.onRoute(m.arg1 == 1 && metres >= 0
                             ? new Route(metres, turn(d), d.getLong("remaining", -1), d.getLong("eta", -1),
                                     d.getString("destination"))
-                            : null);
+                            : null,
+                            m.arg1 != 1 && d != null && d.getBoolean("arrived", false));
                 }
             }
         });
