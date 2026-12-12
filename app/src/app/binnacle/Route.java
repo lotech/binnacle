@@ -51,15 +51,20 @@ final class Route {
         this.arrived = false;
     }
 
-    /** The "Arrived" route: where [from] went, reached at [nowMs]. */
-    private Route(Route from, long nowMs) {
+    /** The "Arrived" route: to [destination], reached at [atMs]. */
+    private Route(String destination, long atMs) {
         distanceM = 0;
-        destination = from.destination;
+        this.destination = destination == null ? "" : destination;
         turn = Turn.arrival(destination);
         remainingS = -1;
         etaS = -1;
-        arriveMs = nowMs;
+        arriveMs = atMs;
         arrived = true;
+    }
+
+    /** "Arrived" at [destination] at [atMs] (ms since 1970), as Route.next makes it. */
+    static Route arrival(String destination, long atMs) {
+        return new Route(destination, atMs);
     }
 
     /**
@@ -73,7 +78,7 @@ final class Route {
         if (incoming != null) return incoming;
         if (shown == null) return null;
         if (shown.arrived) return shown;
-        return arrived ? new Route(shown, nowMs) : null;
+        return arrived ? new Route(shown.destination, nowMs) : null;
     }
 
     /** Time left for the navigation card: "1 min" (never "0"), "18 min", "1 h 5 min", "2 h"; "" when unknown. */

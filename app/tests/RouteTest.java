@@ -105,6 +105,10 @@ public class RouteTest {
         check("arrival with no destination: no words beside", "".equals(nowhere.action()) && "Arrived".equals(nowhere.instruction()));
         check("a plain turn isn't an arrival", !new Route.Turn("0", "m", 12, "Arrived", "").arrived && !going.arrived);
 
+        Route back = Route.arrival(null, 1796400000000L);
+        check("arrival rebuilt after a theme change", back.arrived && "".equals(back.destination)
+                && back.arriveMs == 1796400000000L && back.turn.arrived);
+
         if (failures > 0) {
             System.out.println(failures + " failed");
             System.exit(1);
