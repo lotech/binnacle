@@ -138,6 +138,8 @@ final class BluetoothKeepOn {
     static final long WITH_SLEEP_MS = 10_000;
     /** And the screen going off at most this long after that off. */
     static final long SCREEN_AFTER_MS = 60_000;
+    /** A start this soon after boot doesn't count Bluetooth being off: the stack is still coming up. */
+    static final long BOOT_SETTLE_MS = 120_000;
 
     /** Called once from DashApp.onCreate. */
     static void start(final Context context, final SharedPreferences prefs) {
@@ -220,7 +222,7 @@ final class BluetoothKeepOn {
                     return;
                 }
                 int state = i.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1);
-                if (state == BluetoothAdapter.STATE_ON) { sleepOff[0] = false; trace(context, "bt on"); return; }
+                if (state == BluetoothAdapter.STATE_ON) { sleepOff[0] = false; offAt[0] = -1; trace(context, "bt on"); return; }
                 if (state != BluetoothAdapter.STATE_OFF) return;
                 offAt[0] = now;
                 // the car going to sleep: airplane mode just went on, or the screen is already off
@@ -240,7 +242,23 @@ final class BluetoothKeepOn {
             }
         };
         prefs.registerOnSharedPreferenceChangeListener(switchWatch);
-        trace(context, "started: " + state(context, prefs, power, tries));
+        // Binnacle is started afresh at each car sleep, sometimes just after Bluetooth went off
+        // (12 Dec trace: "started: ... bt=off" with no "bt off" to follow): count that as an off
+        // seen now, so the screen going off within the minute arms it as above, or arm it at once
+        // if the screen is already off. Not in the first minutes after a boot, while the stack
+        // is still coming up. (As with the screen-off rule, an off by hand stays alone unless
+        // Binnacle restarts and the screen goes off within a minute: owner's choice, 12 Dec.)
+        BluetoothAdapter atStart = BluetoothAdapter.getDefaultAdapter();
+        long started = SystemClock.elapsedRealtime();
+        boolean offAtStart = started > BOOT_SETTLE_MS && atStart != null
+                && atStart.getState() == BluetoothAdapter.STATE_OFF;
+        if (offAtStart) offAt[0] = started;
+        trace(context, "started: " + state(context, prefs, power, tries)
+                + (offAtStart ? ", counted as a bt off now" : ""));
+        if (offAtStart && power != null && !power.isInteractive()) {
+            sleepOff[0] = true;
+            arm.run();
+        }
     }
 
     /** Held here: preferences keep only a weak reference to their listeners. */
