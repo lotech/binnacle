@@ -54,13 +54,14 @@ class CarPlayEmbedService : Service() {
     private var route: Iap2Route? = null
     private var routeSent: Iap2Route? = null
     private var routeSentOnce = false
+    private var routeArrived = false                    // the null in route ends it at its destination
 
     override fun onCreate() {
         super.onCreate()
         session.init(this)
         session.register(client)
         CarPlayNowPlayingFeed.observe { next -> mainHandler.post { onNowPlaying(next) } }
-        CarPlayRouteFeed.observe { next -> mainHandler.post { route = next; publishRoute() } }
+        CarPlayRouteFeed.observe { next, arrived -> mainHandler.post { route = next; routeArrived = arrived; publishRoute() } }
     }
 
     override fun onBind(intent: Intent?): IBinder {
@@ -357,7 +358,8 @@ class CarPlayEmbedService : Service() {
      * "distance" metres left, and when known long "remaining" seconds left, long "eta" seconds
      * since 1970, string "destination"; API 5: the next turn as strings "turnDistance" ("300"),
      * "turnUnits" ("m"), "turnText" and "turnRoad" and int "turnType", see Iap2Turn), arg1 0 =
-     * none. Sent when it changes.
+     * none (data: boolean "arrived" true when the route ended at its destination, so the dash can
+     * say so; older clients ignore it). Sent when it changes.
      */
     private fun publishRoute() {
         val target = listener ?: return
@@ -377,6 +379,8 @@ class CarPlayEmbedService : Service() {
                 turn.description?.let { data.putString("turnText", it) }
                 turn.road?.let { data.putString("turnRoad", it) }
             }
+        } else if (routeArrived) {
+            data.putBoolean("arrived", true)
         }
         try {
             target.send(Message.obtain(null, MSG_ROUTE, if (now != null) 1 else 0, 0).apply { this.data = data })

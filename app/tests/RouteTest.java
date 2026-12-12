@@ -85,6 +85,30 @@ public class RouteTest {
                 && new Route.Turn("", "", 30, "", "").arrow() == Route.ARROW_ROUNDABOUT
                 && new Route.Turn("", "", 12, "", "").arrow() == Route.ARROW_ARRIVE
                 && new Route.Turn("", "", 3, "", "").arrow() == Route.ARROW_STRAIGHT);
+
+        // arrival (owner, 12 Dec): "Arrived" holds instead of the card just going
+        Route going = new Route(150, new Route.Turn("150", "m", 25, "Arrive at Queen Street", "Queen Street"), 30, -1, "Queen Street");
+        Route here = Route.next(going, null, true, 1796400000000L);
+        check("arrival: the route on show becomes Arrived", here != null && here.arrived && here.distanceM == 0
+                && "Queen Street".equals(here.destination) && here.arriveMs == 1796400000000L && here.remainingS == -1);
+        check("arrival: pin, words and where", here.turn.arrived && here.turn.arrow() == Route.ARROW_ARRIVE
+                && "Queen Street".equals(here.turn.action()) && "".equals(here.turn.place())
+                && "Arrived · Queen Street".equals(here.turn.instruction()));
+        check("no route after arriving: Arrived stays", Route.next(here, null, false, 0) == here);
+        check("a second arrived: the same one stays", Route.next(here, null, true, 0) == here);
+        Route fresh = new Route(5000);
+        check("a new route takes over at once", Route.next(here, fresh, false, 0) == fresh);
+        check("ended without arriving: gone at once", Route.next(going, null, false, 0) == null);
+        check("arrived with nothing on show: nothing", Route.next(null, null, true, 0) == null);
+        check("a route replaces a route", Route.next(going, fresh, false, 0) == fresh);
+        Route.Turn nowhere = Route.Turn.arrival(null);
+        check("arrival with no destination: no words beside", "".equals(nowhere.action()) && "Arrived".equals(nowhere.instruction()));
+        check("a plain turn isn't an arrival", !new Route.Turn("0", "m", 12, "Arrived", "").arrived && !going.arrived);
+
+        Route back = Route.arrival(null, 1796400000000L);
+        check("arrival rebuilt after a theme change", back.arrived && "".equals(back.destination)
+                && back.arriveMs == 1796400000000L && back.turn.arrived);
+
         if (failures > 0) {
             System.out.println(failures + " failed");
             System.exit(1);

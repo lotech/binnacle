@@ -181,6 +181,9 @@
 >   surface it attached last (once per attach), so it can keep a cover over a newly shown view
 >   until then instead of showing the empty surface as black (car, 9 Dec: half a second of black
 >   when CarPlay was shown after a hidden auto-connect)
+> - The route message's "no route" carries `arrived` when Apple Maps ended the route at its
+>   destination (route state 2; it is sent at once, without the 3 s reroute hold), so the
+>   embedding app can say "Arrived" for a moment instead of the card just going (1.4.29)
 > - Dropping a closed controller sets a new connection stage first, as every other teardown does,
 >   so an embedding app never sees the old "active" stage after the session has gone
 > - A play key sent through the iAP2 media remote (Android's media session, e.g. the car's

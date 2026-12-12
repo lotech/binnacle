@@ -5,7 +5,9 @@ package app.binnacle;
  * distance left, and the next turn (xcertplay API 5). Read only: the battery column shows the
  * distance, with an estimate of the battery % at arrival on short trips, and the centre's
  * next-turn card shows the turn while CarPlay isn't on screen, and the swipe card's Navigation
- * page shows the turn, the time of arrival and what is left (SwipeCard).
+ * page shows the turn, the time of arrival and what is left (SwipeCard). When Apple Maps says the
+ * route ended at its destination, both say "Arrived" for ARRIVED_HOLD_MS before going (owner,
+ * 12 Dec: it just disappeared).
  */
 final class Route {
     /** Metres left to the destination. */
@@ -21,6 +23,14 @@ final class Route {
      * from when this message came, so it holds still between messages; -1 when neither is known.
      */
     final long arriveMs;
+    /**
+     * Apple Maps said the route ended at its destination: the cards say "Arrived" (with where, and
+     * arriveMs the time it did) for ARRIVED_HOLD_MS. Its turn is Turn.arrival.
+     */
+    final boolean arrived;
+
+    /** How long "Arrived" stays up (owner, 12 Dec: "10 seconds or so"). */
+    static final long ARRIVED_HOLD_MS = 10_000;
 
     Route(long distanceM) {
         this(distanceM, null);
@@ -38,6 +48,37 @@ final class Route {
         this.destination = destination == null ? "" : destination.trim();
         this.arriveMs = this.etaS > 0 ? this.etaS * 1000
                 : this.remainingS >= 0 ? System.currentTimeMillis() + this.remainingS * 1000 : -1;
+        this.arrived = false;
+    }
+
+    /** The "Arrived" route: to [destination], reached at [atMs]. */
+    private Route(String destination, long atMs) {
+        distanceM = 0;
+        this.destination = destination == null ? "" : destination;
+        turn = Turn.arrival(destination);
+        remainingS = -1;
+        etaS = -1;
+        arriveMs = atMs;
+        arrived = true;
+    }
+
+    /** "Arrived" at [destination] at [atMs] (ms since 1970), as Route.next makes it. */
+    static Route arrival(String destination, long atMs) {
+        return new Route(destination, atMs);
+    }
+
+    /**
+     * What to show after CarPlay's route message: [incoming] (null: no route), [arrived] when that
+     * null ended the route at its destination; [shown] is on the dash now. A route always shows;
+     * an arrival turns the route on show into "Arrived", which a plain "no route" then leaves up
+     * until its time is over (DashActivity clears it); with no route on show there is nothing to
+     * have arrived at.
+     */
+    static Route next(Route shown, Route incoming, boolean arrived, long nowMs) {
+        if (incoming != null) return incoming;
+        if (shown == null) return null;
+        if (shown.arrived) return shown;
+        return arrived ? new Route(shown.destination, nowMs) : null;
     }
 
     /** Time left for the navigation card: "1 min" (never "0"), "18 min", "1 h 5 min", "2 h"; "" when unknown. */
@@ -72,13 +113,28 @@ final class Route {
     static final class Turn {
         final String distance, units, text, road;
         final int type;
+        /** The "Arrived" card (Turn.arrival): no distance, the destination as its road. */
+        final boolean arrived;
 
         Turn(String distance, String units, int type, String text, String road) {
+            this(distance, units, type, text, road, false);
+        }
+
+        private Turn(String distance, String units, int type, String text, String road, boolean arrived) {
             this.distance = distance == null ? "" : distance;
             this.units = units == null ? "" : units;
             this.type = type;
             this.text = text == null ? "" : text;
             this.road = road == null ? "" : road;
+            this.arrived = arrived;
+        }
+
+        /** The words the cards show large in the distance's place on arrival. */
+        static final String ARRIVED = "Arrived";
+
+        /** The turn the cards show on arrival: the arrive pin, "Arrived", and where (may be ""). */
+        static Turn arrival(String destination) {
+            return new Turn("", "", 12, ARRIVED, destination, true);
         }
 
         /** "300 m". */
@@ -91,6 +147,7 @@ final class Route {
          * "Arrive at …"), else the move and the road ("Turn left · Main St").
          */
         String instruction() {
+            if (arrived) return road.isEmpty() ? text : text + " · " + road;
             if (isSentence(text)) return text;
             String move = move(type);
             String where = !text.isEmpty() ? text : road;
@@ -100,6 +157,7 @@ final class Route {
 
         /** The move on its own: Apple Maps' sentence, or the move for its type, else the road (owner, 4 Dec: one line). */
         String action() {
+            if (arrived) return road;          // "Arrived" itself goes large, in the distance's place
             if (isSentence(text)) return text;
             String move = move(type);
             if (move != null) return move;
@@ -108,6 +166,7 @@ final class Route {
 
         /** The road, for the line below the move; empty when the move already names it. */
         String place() {
+            if (arrived) return "";
             if (isSentence(text)) return !road.isEmpty() && !text.contains(road) ? road : "";
             if (move(type) == null) return "";
             return !text.isEmpty() ? text : road;

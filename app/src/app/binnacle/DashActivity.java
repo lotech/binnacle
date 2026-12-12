@@ -159,6 +159,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         root.addView(centreFrame, new LinearLayout.LayoutParams(0, -1, 1920f - 2 * Style.SIDE_W));
         root.addView(right, new LinearLayout.LayoutParams(0, -1, Style.SIDE_W));
         setContentView(root);
+        restoreArrival(state);      // before the link: its first "no route" then leaves it up
         // no storage permission: the car renders are bundled (or in this app's own files dir)
         carplayLink.bind();     // false when xcertplay is missing or signed differently: its own screen then
         app.setCarPlayEnder(endCarPlay);   // Settings' End CarPlay card ends the session through this
@@ -192,6 +193,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         destroying = true;      // the unbind below is not xcertplay going away
         handler.removeCallbacks(carplayLost);
         handler.removeCallbacks(carElsewhereLook);
+        handler.removeCallbacks(arrivalEnd);
         carplayAuto.release();
         try { unregisterReceiver(screenOff); } catch (RuntimeException ignored) { }
         // closed for good (not recreated): nothing will hear CarPlay end, so scanning goes back on now
@@ -286,11 +288,44 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
 
     /** The route for the battery line, both cards' Navigation page and the next-turn card (null: none). */
     private void setRoute(Route route) {
+        handler.removeCallbacks(arrivalEnd);
         latestRoute = route;
-        right.setRoute(route);
+        right.setRoute(route != null && route.arrived ? null : route);   // the battery line goes back at once
         right.card.setRoute(route);
         left.card.setRoute(route);
         refreshTurn();
+    }
+
+    /** When "Arrived" goes (uptime ms), for a theme recreation in between. */
+    private long arrivalEndsAt;
+
+    /** "Arrived" has been up its ARRIVED_HOLD_MS: the cards go back to what they showed before the route. */
+    private final Runnable arrivalEnd = new Runnable() {
+        @Override public void run() {
+            if (latestRoute != null && latestRoute.arrived) setRoute(null);
+        }
+    };
+
+    /**
+     * CarPlay's link or picture went: its route is stale, but "Arrived" keeps its 10 s (CarPlay
+     * doesn't send an arrival again after the link comes back).
+     */
+    private void dropRoute() {
+        if (latestRoute == null || !latestRoute.arrived) setRoute(null);
+    }
+
+    /**
+     * A route message from CarPlay. An arrival keeps the route's cards up as "Arrived" for
+     * ARRIVED_HOLD_MS (owner, 12 Dec), and the "no route" that follows doesn't cut it short.
+     */
+    private void carPlayRoute(Route route, boolean arrived) {
+        Route next = Route.next(latestRoute, route, arrived, System.currentTimeMillis());
+        if (next == latestRoute) return;
+        setRoute(next);
+        if (next != null && next.arrived) {
+            arrivalEndsAt = SystemClock.uptimeMillis() + Route.ARRIVED_HOLD_MS;
+            handler.postDelayed(arrivalEnd, Route.ARRIVED_HOLD_MS);
+        }
     }
 
     /**
@@ -343,7 +378,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
                 handler.removeCallbacks(carElsewhereLook);
                 carElsewhere.reset();   // a later session starts its own wait
                 forgetNowPlaying();
-                setRoute(null);
+                dropRoute();
                 right.setCarPlayStatus(RightPanelView.CARPLAY_NONE);
             }
             else XcertplayLocation.restore();     // after a reboot or an xcertplay update, before CarPlay starts
@@ -374,8 +409,8 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             latestNowPlaying = now;
             showNowPlaying();
         }
-        @Override public void onRoute(Route route) {
-            setRoute(route);
+        @Override public void onRoute(Route route, boolean arrived) {
+            carPlayRoute(route, arrived);
         }
         @Override public void onPicture() {
             carplay.pictureShown();
@@ -435,7 +470,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             if (carplayMode == CARPLAY_OFF) return;
             android.util.Log.i("binnacle", "CarPlay hasn't drawn for " + CARPLAY_LOST_MS / 1000 + " s; back to the dash");
             forgetNowPlaying();
-            setRoute(null);         // before the dash comes back, so no stale turn shows on it
+            dropRoute();            // before the dash comes back, so no stale turn shows on it
             showCarPlay(CARPLAY_OFF);
         }
     };
@@ -651,6 +686,27 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
         out.putBoolean(KEY_THEME_CAMERA, cameraWasRunning);
         out.putBoolean(KEY_THEME_CAMERA_AUTO, cameraAuto);
         out.putInt(KEY_CARPLAY_MODE, carplayMode);
+        if (latestRoute != null && latestRoute.arrived) {
+            out.putString(KEY_ARRIVED_TO, latestRoute.destination);
+            out.putLong(KEY_ARRIVED_AT, latestRoute.arriveMs);
+            out.putLong(KEY_ARRIVED_UNTIL, arrivalEndsAt);
+        }
+    }
+
+    private static final String KEY_ARRIVED_TO = "arrived_to", KEY_ARRIVED_AT = "arrived_at",
+            KEY_ARRIVED_UNTIL = "arrived_until";
+
+    /**
+     * "Arrived" up when the theme changed: the new dash shows it for the rest of its time (CarPlay
+     * doesn't send an arrival again).
+     */
+    private void restoreArrival(Bundle state) {
+        if (state == null || !state.containsKey(KEY_ARRIVED_UNTIL)) return;
+        long left = state.getLong(KEY_ARRIVED_UNTIL) - SystemClock.uptimeMillis();
+        if (left <= 0 || left > Route.ARRIVED_HOLD_MS) return;
+        setRoute(Route.arrival(state.getString(KEY_ARRIVED_TO), state.getLong(KEY_ARRIVED_AT)));
+        arrivalEndsAt = state.getLong(KEY_ARRIVED_UNTIL);
+        handler.postDelayed(arrivalEnd, left);
     }
 
     /** The in-dash camera closes itself above this speed (the owner, 29 Oct), or with the Camera button. */
