@@ -303,6 +303,14 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
     };
 
     /**
+     * CarPlay's link or picture went: its route is stale, but "Arrived" keeps its 10 s (the dash
+     * rebinds on every theme change, and the rebind doesn't send the arrival again).
+     */
+    private void dropRoute() {
+        if (latestRoute == null || !latestRoute.arrived) setRoute(null);
+    }
+
+    /**
      * A route message from CarPlay. An arrival keeps the route's cards up as "Arrived" for
      * ARRIVED_HOLD_MS (owner, 12 Dec), and the "no route" that follows doesn't cut it short.
      */
@@ -363,7 +371,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
                 handler.removeCallbacks(carElsewhereLook);
                 carElsewhere.reset();   // a later session starts its own wait
                 forgetNowPlaying();
-                setRoute(null);
+                dropRoute();
                 right.setCarPlayStatus(RightPanelView.CARPLAY_NONE);
             }
             else XcertplayLocation.restore();     // after a reboot or an xcertplay update, before CarPlay starts
@@ -455,7 +463,7 @@ public class DashActivity extends Activity implements DashApp.Listener, RightPan
             if (carplayMode == CARPLAY_OFF) return;
             android.util.Log.i("binnacle", "CarPlay hasn't drawn for " + CARPLAY_LOST_MS / 1000 + " s; back to the dash");
             forgetNowPlaying();
-            setRoute(null);         // before the dash comes back, so no stale turn shows on it
+            dropRoute();            // before the dash comes back, so no stale turn shows on it
             showCarPlay(CARPLAY_OFF);
         }
     };
