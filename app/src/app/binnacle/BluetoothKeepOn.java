@@ -156,16 +156,19 @@ final class BluetoothKeepOn {
         final long[] airplaneOn = {-1};
         final boolean[] sleepOff = {false};   // Bluetooth went off with the car's sleep, since the last on
         final long[] offAt = {-1};
+        final int[] looks = {0};   // looks again since the arm: a try spends none while Bluetooth is turning off
         final Runnable turnOn = new Runnable() {
             @Override public void run() {
                 boolean held = awake != null && awake.isHeld();
                 turnOn(context, prefs, power, tries);
                 trace(context, "tried: " + state(context, prefs, power, tries) + " awake=" + held);
                 // refused (or not tried yet, still turning off): look again while tries are left
-                // (no second off would come)
+                // (no second off would come), at most TRIES looks per arm (a stuck turning-off spends
+                // no try, so the looks bound it)
                 BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
                 int s = a == null ? -1 : a.getState();
                 if ((s == BluetoothAdapter.STATE_OFF || s == BluetoothAdapter.STATE_TURNING_OFF) && tries[1] == 0 && tries[0] < TRIES
+                        && looks[0]++ < TRIES
                         && power != null && !power.isInteractive() && prefs.getBoolean(KEY, DEFAULT)
                         && UnitSetup.installed(context, UnitSetup.XCERTPLAY)) {
                     if (awake != null) awake.acquire(AFTER_MS + 5_000);
@@ -183,6 +186,7 @@ final class BluetoothKeepOn {
                 if (power == null || power.isInteractive()) { trace(context, "not armed yet: screen on"); return; }   // the screen-off below arms it then
                 main.removeCallbacks(turnOn);
                 tries[1] = 0;
+                looks[0] = 0;
                 if (awake != null) awake.acquire(AFTER_MS + 5_000);   // released once on, or times out
                 // the first try of a sleep at once (owner OK 12 Dec): the unit sleeps within about a
                 // second of the screen going off, wake lock or not (12 Dec 17:22 trace: armed, then no
